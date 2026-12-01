@@ -76,6 +76,24 @@ arrives here as a `DIRK` with `solversize == 2`, `RadauIIA(2)` as an `IRK` with 
   this package defaulted to before the size factor existed.
 * `f_stall_window` — see [`DEFAULT_F_STALL_WINDOW`](@ref).
 
+**With a GeometricSolvers method.** With GeometricSolvers loaded, the `solver` of
+`GeometricIntegrator` may be a method of GeometricSolvers, any subtype of
+`GeometricSolvers.NonlinearMethod`, such as `GeometricSolvers.Newton()` or
+`GeometricSolvers.Fallback(GeometricSolvers.Anderson(4), GeometricSolvers.Newton())`, which the
+tests run in `Float64` and `Float32`. The `default_solver` of every method stays SimpleSolvers'
+`Newton()`. The method does
+not promise to converge on the residual of every integrator: a plain fixed-point iteration on an
+implicit Runge-Kutta residual can diverge.
+
+The merged options then build `GeometricSolvers.Options` in the real type of the solver's
+iterate, one to one. `f_abstol` and `min_iterations` pass unchanged. `f_stall_window` has no
+counterpart: its default value is dropped, and any other value raises an `ArgumentError`. Every
+other key passes to `Options` as it is, so a key that only SimpleSolvers knows, such as
+`regularization_factor`, raises a `MethodError`, and a negative or `NaN` tolerance an
+`ArgumentError`, when the integrator is built. A key that the caller does not set keeps the default
+of GeometricSolvers: `max_iterations = 100`, `f_reltol = √eps`, `max_stalls = 2` and
+`rate_test = true`. `SimpleSolvers.config(solver(int))` returns these `Options`.
+
 Overriding this is how a downstream family of methods changes solver options in one place rather
 than at every call site. The two overrides that existed for `f_abstol` — one for the implicit
 Runge-Kutta families, one for SPARK — were both removed once the size scaling landed, since the
@@ -116,8 +134,9 @@ residual!(y, x, parameters::Union{Tuple, NamedTuple}) = residual!(y, x, paramete
     check_solver_status(status, int)
 
 Act on the outcome of the nonlinear solve of one time step. Every `integrate_step!` that solves
-calls this with the `SimpleSolvers.NonlinearSolverStatus` that `solve_with_status!` returned, and
-returns whatever it returns.
+calls this with the status that `solve_with_status!` returned, and returns whatever it returns:
+a `SimpleSolvers.NonlinearSolverStatus` for a SimpleSolvers method, a
+`GeometricSolvers.SolverStatus` for a GeometricSolvers method.
 
 **It is silent by default, and that is the point of it rather than an omission.** SimpleSolvers
 reports a solve that did not converge itself, from the end of its own `solve!`, and since 0.12 the
@@ -126,6 +145,13 @@ that wants to act on a rejected line search reads `SimpleSolvers.dominant_linese
 instead of scraping the log. Warning here as well would say the same thing twice per time step, and
 SimpleSolvers' own report already backs off (occurrences 1, 2, 4, 8, …) precisely because a
 time-stepping loop is the case that floods.
+
+A GeometricSolvers method reports in the same way, from the package extension, and this fallback
+receives its `SolverStatus` unchanged. A `SUCCESS` logs nothing. `STALLED`, `MAXITERS` and
+`LINESEARCH_FAILED` log one warning with the code, the iterations and the residual norm at the
+occurrences 1, 2, 4, 8, … of such a code in one solver, and return the status. `NONFINITE` and
+`SINGULAR` throw a `NonlinearSolverException` before this is called. The status of the last step
+is `SimpleSolvers.status(solver(int), solverstate(int))`.
 
 What it buys is that the status is never silently dropped: it arrives somewhere named, on every one
 of the call sites, and there is one place — this one — to change the policy for all of them.
@@ -144,8 +170,9 @@ one, warns with the time step it failed at, and returns the trajectory computed 
 discarding it — see `src/integrate.jl`. Anything else propagates and loses the solution.
 
 Both arguments of the fallback are untyped on purpose. `status` is, so that this package does not
-have to enumerate SimpleSolvers' status types to stay reachable — every solver method produces a
-`NonlinearSolverStatus` today, but the hook has no reason to care. `int` is, so that *every*
+have to enumerate the status types of its solver packages to stay reachable — a SimpleSolvers
+method produces a `NonlinearSolverStatus` and a GeometricSolvers method a `SolverStatus`, and the
+hook has no reason to care. `int` is, so that *every*
 integrator reaches the default; an override narrows one or both, which is what makes it a per-method
 policy rather than a global one.
 """

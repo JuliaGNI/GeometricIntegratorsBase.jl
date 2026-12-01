@@ -9,6 +9,7 @@ if "core" in GROUPS
     @safetestset "Integrator cache" include("cache.jl")
     @safetestset "Solution step" include("solutionstep.jl")
     @safetestset "Solvers" include("solvers.jl")
+    @safetestset "GeometricSolvers extension" include("integration/geometricsolvers.jl")
     @safetestset "Extrapolation" include("extrapolation/extrapolation.jl")
     @safetestset "Integrator" include("integrator.jl")
     @safetestset "Explicit Euler" include("integrators/explicit_euler.jl")
