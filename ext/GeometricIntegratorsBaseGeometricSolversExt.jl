@@ -1,8 +1,8 @@
 module GeometricIntegratorsBaseGeometricSolversExt
 
 # Solves the nonlinear system of a time step with a method of GeometricSolvers, selected by
-# passing it as the `solver` of `GeometricIntegrator`. The SimpleSolvers path of the package and
-# its `default_solver` are unchanged.
+# passing it as the `solver` of `GeometricIntegrator`. The SimpleSolvers path stays the default:
+# `default_solver` returns a SimpleSolvers method.
 
 using GeometricIntegratorsBase: CacheDict, DEFAULT_F_STALL_WINDOW, GeometricMethod,
                                 nlsolution,

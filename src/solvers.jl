@@ -78,21 +78,22 @@ arrives here as a `DIRK` with `solversize == 2`, `RadauIIA(2)` as an `IRK` with 
 
 **With a GeometricSolvers method.** With GeometricSolvers loaded, the `solver` of
 `GeometricIntegrator` may be a method of GeometricSolvers, any subtype of
-`GeometricSolvers.NonlinearMethod`, such as `GeometricSolvers.Newton()` or
-`GeometricSolvers.Fallback(GeometricSolvers.Anderson(4), GeometricSolvers.Newton())`, which the
-tests run in `Float64` and `Float32`. The `default_solver` of every method stays SimpleSolvers'
-`Newton()`. The method does
-not promise to converge on the residual of every integrator: a plain fixed-point iteration on an
-implicit Runge-Kutta residual can diverge.
+`GeometricSolvers.NonlinearMethod`, such as `GeometricSolvers.Newton()`, which the tests run in
+`Float64` and `Float32`, or
+`GeometricSolvers.Fallback(GeometricSolvers.Anderson(4), GeometricSolvers.Newton())`, which they
+run in `Float64`. The `default_solver` of every method stays SimpleSolvers' `Newton()`. The method
+does not promise to converge on the residual of every integrator: a plain fixed-point iteration on
+an implicit Runge-Kutta residual can diverge.
 
 The merged options then build `GeometricSolvers.Options` in the real type of the solver's
 iterate, one to one. `f_abstol` and `min_iterations` pass unchanged. `f_stall_window` has no
 counterpart: its default value is dropped, and any other value raises an `ArgumentError`. Every
 other key passes to `Options` as it is, so a key that only SimpleSolvers knows, such as
 `regularization_factor`, raises a `MethodError`, and a negative or `NaN` tolerance an
-`ArgumentError`, when the integrator is built. A key that the caller does not set keeps the default
-of GeometricSolvers: `max_iterations = 100`, `f_reltol = √eps`, `max_stalls = 2` and
-`rate_test = true`. `SimpleSolvers.config(solver(int))` returns these `Options`.
+`ArgumentError`, when the integrator is built. A key that neither the caller nor `default_options`
+sets keeps the default of GeometricSolvers: `max_iterations = 100`, `f_reltol = √eps`,
+`max_stalls = 2` and `rate_test = true`. `SimpleSolvers.config(solver(int))` returns these
+`Options`.
 
 Overriding this is how a downstream family of methods changes solver options in one place rather
 than at every call site. The two overrides that existed for `f_abstol` — one for the implicit
@@ -164,6 +165,9 @@ function GeometricIntegratorsBase.check_solver_status(status, int::GeometricInte
     status
 end
 ```
+
+The example reads a SimpleSolvers status. `SimpleSolvers.isconverged` has no method for a
+`GeometricSolvers.SolverStatus`; its test is `status.code == GeometricSolvers.SUCCESS`.
 
 `NonlinearSolverException` is the type to throw, because `integrate!` already catches exactly that
 one, warns with the time step it failed at, and returns the trajectory computed so far instead of
