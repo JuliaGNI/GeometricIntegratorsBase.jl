@@ -165,3 +165,58 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   stays as it is for now. VlasovMethods has the same pattern in its own `CacheDict`.
 - **kind:** defect
 - **found:** 2026-11-09
+
+### K11 · No test runs a `SUCCESS` step between failing steps of a GeometricSolvers method — open
+
+- **location:** `ext/GeometricIntegratorsBaseGeometricSolversExt.jl:86-96`
+- **evidence:** `report` counts only the steps that return a code that warns, and a `SUCCESS` step
+  leaves the counter unchanged. The test "The warnings back off" in
+  `test/integration/geometricsolvers.jl` runs four `MAXITERS` steps and no `SUCCESS` step, so a
+  mutant that counts every step, `SUCCESS` included, passes the test file. A probe with built
+  statuses shows the code is right: a `SUCCESS` step does not change `failures[]`. The fix: a
+  testset that alternates converging and `MAXITERS` steps.
+- **kind:** missing test
+- **found:** 2026-12-01
+
+### K12 · No test reaches `STALLED` or `LINESEARCH_FAILED` from a GeometricSolvers method — open
+
+- **location:** `ext/GeometricIntegratorsBaseGeometricSolversExt.jl:88`
+- **evidence:** a mutant that makes `STALLED` and `LINESEARCH_FAILED` throw passes
+  `test/integration/geometricsolvers.jl`. A probe shows the code is right: with
+  `GeometricSolvers.Newton(; globalization = GeometricSolvers.Backtracking())` on a problem with
+  no root (`v = 20 + q²` under `ImplicitEuler`), `LINESEARCH_FAILED` warns at the steps 1, 2 and 4
+  and not at step 3. The fix: a testset with that step.
+- **kind:** missing test
+- **found:** 2026-12-01
+
+### K13 · No test reads the iterations and the residual norm of a GeometricSolvers warning — open
+
+- **location:** `ext/GeometricIntegratorsBaseGeometricSolversExt.jl:94-95`
+- **evidence:** the warning carries `st.iterations` and `st.fnorm`, as the docstring of
+  `check_solver_status` states. The test "The warnings back off" matches only `r"MAXITERS"`, so a
+  mutant that drops both values from the warning passes `test/integration/geometricsolvers.jl`.
+  The fix: match the keyword arguments of the log record.
+- **kind:** missing test
+- **found:** 2026-12-01
+
+### K14 · `f_stall_window = missing` raises a `TypeError` with a GeometricSolvers method — open
+
+- **location:** `ext/GeometricIntegratorsBaseGeometricSolversExt.jl:59`
+- **evidence:** the guard compares with `==`, so `GeometricIntegrator` with
+  `solver = GeometricSolvers.Newton()` and `f_stall_window = missing` raises
+  `TypeError: non-boolean (Missing) used in boolean context` in place of the guard's
+  `ArgumentError`. The values 50 and 50.0 build, and 10, `NaN` and `nothing` raise the
+  `ArgumentError`. The fix: `isequal(f_stall_window, DEFAULT_F_STALL_WINDOW) || throw(…)`.
+- **kind:** found late
+- **found:** 2026-12-01
+
+### K15 · The extension's `_solve!` barrier and one-call constructor add nothing — open
+
+- **location:** `ext/GeometricIntegratorsBaseGeometricSolversExt.jl:80-81`
+- **evidence:** `held` is read from a `RefValue{Any}`, so `GeometricSolvers.solve!(held, x, params)`
+  is already a dynamic call that specialises on the concrete solver type, and `_solve!` adds no
+  barrier. `st = last(GeometricSolvers.solve!(held, x, params))` in its place reads the same, and
+  the comment at lines 22-23 then drops its last clause. The outer constructor at lines 32-34 has
+  one caller, `initsolver`, which can build the struct itself. About 5 lines fewer.
+- **kind:** dead code
+- **found:** 2026-12-01
