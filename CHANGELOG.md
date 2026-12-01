@@ -7,6 +7,15 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased] — targeting 0.7.3
+
+### Compatibility
+
+* The `julia` floor rises from `"1.12"` to `"1.13"`, the first Julia that GeometricSolvers
+  supports. Every other `[compat]` floor of the package, its tests and its docs already admits
+  Julia 1.13 in the General registry, so no other floor moves.
+
+
 ## 0.7.2
 
 ### New Features
