@@ -24,11 +24,13 @@ so that a compat-only bump can be told apart from an interface change.
   pass unchanged, the default `f_stall_window` is dropped and any other value raises an
   `ArgumentError`, and every other key passes on, so a key that only SimpleSolvers knows raises a
   `MethodError`. An option that neither the caller nor `default_options` sets keeps the default
-  of GeometricSolvers, so `max_iterations` is 100 on this path. `SimpleSolvers.config(solver(int))` returns the `Options`.
+  of GeometricSolvers, so `max_iterations` is 100 on this path.
+  `SimpleSolvers.config(solver(int))` returns the `Options`.
 * A failed step is reported by its code. `NONFINITE` and `SINGULAR` throw a
   `NonlinearSolverException`, which `integrate!` catches, so the solution stays valid up to the
-  step before. `STALLED`, `MAXITERS` and `LINESEARCH_FAILED` warn at their occurrences 1, 2, 4,
-  8, … and return the status, which `check_solver_status` receives through its fallback.
+  step before. `STALLED`, `MAXITERS` and `LINESEARCH_FAILED` warn at the occurrences 1, 2, 4,
+  8, … of any of them in one solver, and return the status, which `check_solver_status`
+  receives through its fallback.
 
 ### Compatibility
 

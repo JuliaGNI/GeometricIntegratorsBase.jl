@@ -100,7 +100,9 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   SimpleSolvers 0.12 replaced the `maxlog` caps on its solver report with a back-off, so a diagnosis
   that repeats is reported on its 1st, 2nd, 4th, 8th … occurrence. In a time-stepping loop that is
   the right shape — the alternative is one message per step — but it means occurrence 10 of a
-  failing solve is silent, and nothing in this package compensates or counts. A caller who wants
+  failing solve is silent, and nothing in this package compensates. The GeometricSolvers extension
+  counts the steps whose code warns, in the internal field `failures` of its solver, but no
+  function returns that count. A caller who wants
   "how many of my 10 000 steps did not converge" cannot get it from the log, and `check_solver_status`
   is where a tally would go.
 - **kind:** defect

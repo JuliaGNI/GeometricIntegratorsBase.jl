@@ -81,8 +81,8 @@ end
 _solve!(solver, x, params) = last(GS.solve!(solver, x, params))
 
 # `NONFINITE` and `SINGULAR` throw the exception that `integrate!` catches, so the solution stays
-# valid up to the step before. The other codes but `SUCCESS` warn at their occurrences
-# 1, 2, 4, 8, … in one solver, and return the status.
+# valid up to the step before. The other codes but `SUCCESS` warn at the occurrences
+# 1, 2, 4, 8, … of any of them in one solver, and return the status.
 function report(s::GeometricSolver, st::GS.SolverStatus)
     st.code == GS.SUCCESS && return st
     if st.code == GS.NONFINITE || st.code == GS.SINGULAR
