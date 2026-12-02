@@ -19,18 +19,14 @@ import GeometricSolvers as GS
 # `GS.init` needs the iterate and the parameters `(sol, params, int)` of a step, so the
 # `GS.NonlinearSolver` is built at the first step and held in `held` for every later step. Its
 # type holds the type of the parameters, which holds the integrator, which holds this solver, so
-# a typed field would make a type cycle: `held` is a `RefValue{Any}`, and the step calls through
-# a function barrier. `failures` counts the steps that returned a code that warns.
+# a typed field would make a type cycle: `held` is a `RefValue{Any}`, and `GS.solve!` dispatches
+# on the type of the solver it holds. `failures` counts the steps that returned a code that warns.
 struct GeometricSolver{M <: GS.NonlinearMethod, R <: Real, O <: GS.Options{R}} <:
        AbstractSolver
     method::M
     options::O
     held::Base.RefValue{Any}
     failures::Base.RefValue{Int}
-end
-
-function GeometricSolver(method::GS.NonlinearMethod, options::GS.Options)
-    GeometricSolver(method, options, Ref{Any}(nothing), Ref(0))
 end
 
 # The status of the last step of a `GeometricSolver`; `nothing` before the first step.
@@ -56,12 +52,12 @@ function initsolver(solvermethod::GS.NonlinearMethod, method::GeometricMethod,
     # GeometricSolvers has no stall window; its `max_stalls` stops a solve after that many
     # consecutive stalled steps. The default window is dropped, and a window that the caller sets
     # is refused rather than ignored.
-    f_stall_window == DEFAULT_F_STALL_WINDOW || throw(ArgumentError(
+    isequal(f_stall_window, DEFAULT_F_STALL_WINDOW) || throw(ArgumentError(
         "f_stall_window = $(f_stall_window) has no counterpart in GeometricSolvers; " *
         "a GeometricSolvers method takes only the default"))
 
     # every other option passes on: `Options` raises a `MethodError` on a key it does not know
-    GeometricSolver(solvermethod, GS.Options(real(eltype(x)); kwargs...))
+    GeometricSolver(solvermethod, GS.Options(real(eltype(x)); kwargs...), Ref{Any}(nothing), Ref(0))
 end
 
 function SimpleSolvers.solve_with_status!(
@@ -72,13 +68,10 @@ function SimpleSolvers.solve_with_status!(
             GS.NonlinearProblem(residual!), x, s.method, params; options = s.options)
         s.held[] = held
     end
-    st = _solve!(held, x, params)
+    st = last(GS.solve!(held, x, params))
     state.status = st
     return report(s, st)
 end
-
-# the function barrier: `solver` is concrete here
-_solve!(solver, x, params) = last(GS.solve!(solver, x, params))
 
 # `NONFINITE` and `SINGULAR` throw the exception that `integrate!` catches, so the solution stays
 # valid up to the step before. The other codes but `SUCCESS` warn at the occurrences

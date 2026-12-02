@@ -182,14 +182,16 @@ end
     ode = odeproblem()
     @test GeometricIntegrator(ode, ImplicitMidpoint(); solver = GS.Newton()) isa
           GeometricIntegrator
-    @test_throws r"^ArgumentError: f_stall_window" GeometricIntegrator(
-        ode, ImplicitMidpoint(); solver = GS.Newton(), f_stall_window = 10)
+    for w in (10, missing)
+        @test_throws r"^ArgumentError: f_stall_window" GeometricIntegrator(
+            ode, ImplicitMidpoint(); solver = GS.Newton(), f_stall_window = w)
+    end
 end
 
 @testset "Keys and values that GeometricSolvers refuses" begin
     ode = odeproblem()
     build(; kwargs...) = GeometricIntegrator(ode, ImplicitMidpoint(); solver = GS.Newton(), kwargs...)
-    @test_throws r"^MethodError: no method matching (GeometricSolvers\.)?Options\(::Type\{Float64\}; .*regularization_factor::Float64\)" build(regularization_factor = 1e-5)
+    @test_throws r"^MethodError: no method matching (GeometricSolvers\.)?Options\(.*regularization_factor::Float64\)" build(regularization_factor = 1e-5)
     @test_throws r"^ArgumentError: f_abstol must be non-negative, got -1.0$" build(f_abstol = -1.0)
     @test_throws r"^ArgumentError: f_abstol must be non-negative, got NaN$" build(f_abstol = NaN)
     int = build(f_abstol = 0.0)
@@ -221,6 +223,56 @@ end
         @test length(RECORDED) == n
         @test RECORDED[n] === status(solver(int2), solverstate(int2))
     end
+end
+
+@testset "A converging step does not count" begin
+    # one Newton iteration solves the step at t = 0.3, where the field is linear, and no other
+    mix_v(v, t, q, params) = (v[1] = abs(t - 0.3) < 0.05 ? -q[1] : -q[1]^2; nothing)
+    prob = ODEProblem(mix_v, (0.0, 1.0), 0.1, [1.0])
+    int = GeometricIntegrator(prob, ImplicitEuler(); solver = GS.Newton(), max_iterations = 1)
+    sol = GeometricSolution(prob)
+
+    @test_logs (:warn, r"MAXITERS \(occurrence 1 ") integrate!(sol, int, 1, 1)
+    @test_logs (:warn, r"MAXITERS \(occurrence 2 ") integrate!(sol, int, 2, 2)
+    @test_logs integrate!(sol, int, 3, 3)
+    @test status(solver(int), solverstate(int)).code == GS.SUCCESS
+    @test_logs integrate!(sol, int, 4, 4)
+    @test_logs (:warn, r"MAXITERS \(occurrence 4 ") integrate!(sol, int, 5, 5)
+end
+
+@testset "The warning carries the iterations and the residual norm" begin
+    prob = riccati_problem()
+    int = GeometricIntegrator(prob, ImplicitEuler(); solver = GS.Newton(), max_iterations = 1)
+    sol = GeometricSolution(prob)
+    logs, _ = Test.collect_test_logs(() -> integrate!(sol, int, 1, 1))
+    st = status(solver(int), solverstate(int))
+    @test length(logs) == 1
+    @test logs[1].kwargs[Symbol("st.iterations")] == st.iterations == 1
+    @test logs[1].kwargs[Symbol("st.fnorm")] == st.fnorm
+    @test st.fnorm > 0
+end
+
+@testset "STALLED and LINESEARCH_FAILED warn" begin
+    # v = 20 + q² has no root under implicit Euler, so every backtracking line search fails
+    noroot_v(v, t, q, params) = (v[1] = 20 + q[1]^2; nothing)
+    prob = ODEProblem(noroot_v, (0.0, 1.0), 0.1, [1.0])
+    int = GeometricIntegrator(
+        prob, ImplicitEuler(); solver = GS.Newton(; globalization = GS.Backtracking()))
+    sol = GeometricSolution(prob)
+
+    @test_logs (:warn, r"LINESEARCH_FAILED \(occurrence 1 ") integrate!(sol, int, 1, 1)
+    @test status(solver(int), solverstate(int)).code == GS.LINESEARCH_FAILED
+    @test_logs (:warn, r"LINESEARCH_FAILED \(occurrence 2 ") integrate!(sol, int, 2, 2)
+    @test_logs integrate!(sol, int, 3, 3)
+    @test_logs (:warn, r"LINESEARCH_FAILED \(occurrence 4 ") integrate!(sol, int, 4, 4)
+
+    # no problem here stalls, so `report` gets a status of the last step with the code replaced
+    prev = status(solver(int), solverstate(int))
+    stalled = GS.SolverStatus(GS.STALLED,
+        (getfield(prev, k) for k in 2:fieldcount(typeof(prev)))...)
+    s = solver(GeometricIntegrator(prob, ImplicitEuler(); solver = GS.Newton()))
+    @test (@test_logs (:warn, r"STALLED \(occurrence 1 ") Ext.report(s, stalled)) ===
+          stalled
 end
 
 @testset "A converging step is silent" begin
