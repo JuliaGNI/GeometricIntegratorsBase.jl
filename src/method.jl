@@ -99,11 +99,12 @@ defaults of `GeometricMethod` that take no problem follow, in the order `initmet
 
 - `:throws`: the call throws; `detail` names the exception's type. An `InterruptException` is
   thrown again.
-- `:type`: `initmethod` answers other than a `GeometricMethod`, `default_solver` other than a
-  `GeometricBase.SolverMethod`, `default_iguess` neither an `InitialGuess` nor an `Extrapolation`,
-  `default_projection` other than a `ProjectionMethod`, or `default_extrapolation` other than an
-  `Extrapolation`; `detail` names the type of the answer. `nullvector` and `tableau` have no type
-  rule.
+- `:type`: `initmethod` answers other than a `GeometricMethod`, `default_solver` neither a
+  `GeometricBase.SolverMethod` nor, with GeometricSolvers loaded, a
+  `GeometricSolvers.NonlinearMethod`, `default_iguess` neither an `InitialGuess` nor an
+  `Extrapolation`, `default_projection` other than a `ProjectionMethod`, or
+  `default_extrapolation` other than an `Extrapolation`; `detail` names the type of the answer.
+  `nullvector` and `tableau` have no type rule.
 - `:value`: `method` is a subtype of one of the twelve family types, such as `ODEMethod`, and the
   trait of that family, such as `isodemethod`, answers other than `true`; `detail` names the
   family. The other eleven traits have no rule, because a method may be implemented for more kinds
@@ -147,9 +148,21 @@ function call_default!(violations, f, method)
     end
 end
 
+"""
+    issolvermethod(x)
+
+Whether `x` is a solver method that `default_solver` may answer: `true` for a
+`GeometricBase.SolverMethod` and `false` for any other value. With GeometricSolvers loaded, the
+extension `GeometricIntegratorsBaseGeometricSolversExt` adds `true` for a
+`GeometricSolvers.NonlinearMethod`, which is no `GeometricBase.SolverMethod` because
+GeometricSolvers does not depend on GeometricBase. Not exported.
+"""
+issolvermethod(x) = false
+issolvermethod(::GeometricBase.SolverMethod) = true
+
 function default_has_type(f, answer)
     f === initmethod ? answer isa GeometricMethod :
-    f === default_solver ? answer isa GeometricBase.SolverMethod :
+    f === default_solver ? issolvermethod(answer) :
     f === default_iguess ? answer isa Union{InitialGuess, Extrapolation} :
     f === default_projection ? answer isa ProjectionMethod :
     f === default_extrapolation ? answer isa Extrapolation : true

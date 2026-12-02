@@ -81,9 +81,11 @@ arrives here as a `DIRK` with `solversize == 2`, `RadauIIA(2)` as an `IRK` with 
 `GeometricSolvers.NonlinearMethod`, such as `GeometricSolvers.Newton()`, which the tests run in
 `Float64` and `Float32`, or
 `GeometricSolvers.Fallback(GeometricSolvers.Anderson(4), GeometricSolvers.Newton())`, which they
-run in `Float64`. The `default_solver` of every method stays SimpleSolvers' `Newton()`. The method
-does not promise to converge on the residual of every integrator: a plain fixed-point iteration on
-an implicit Runge-Kutta residual can diverge.
+run in `Float64`. The `default_solver` of `ImplicitEuler`, `ImplicitMidpoint` and `CrankNicolson`
+stays SimpleSolvers' `Newton()`; the `default_solver` of a method of another package may be a
+GeometricSolvers method, which the contract of `GeometricMethod` accepts. A GeometricSolvers
+method does not promise to converge on the residual of every integrator: a plain fixed-point
+iteration on an implicit Runge-Kutta residual can diverge.
 
 The merged options then build `GeometricSolvers.Options` in the real type of the solver's
 iterate, one to one. `f_abstol` and `min_iterations` pass unchanged. `f_stall_window` has no

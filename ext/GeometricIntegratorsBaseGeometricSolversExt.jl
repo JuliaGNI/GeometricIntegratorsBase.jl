@@ -1,8 +1,9 @@
 module GeometricIntegratorsBaseGeometricSolversExt
 
 # Solves the nonlinear system of a time step with a method of GeometricSolvers, selected by
-# passing it as the `solver` of `GeometricIntegrator`. The SimpleSolvers path stays the default:
-# `default_solver` returns a SimpleSolvers method.
+# passing it as the `solver` of `GeometricIntegrator` or as the `default_solver` of a method. The
+# SimpleSolvers path stays the default of `ImplicitEuler`, `ImplicitMidpoint` and
+# `CrankNicolson`: their `default_solver` returns a SimpleSolvers method.
 
 using GeometricIntegratorsBase: CacheDict, DEFAULT_F_STALL_WINDOW, GeometricMethod,
                                 nlsolution,
@@ -11,8 +12,11 @@ using GeometricBase: GeometricBase, AbstractSolver, AbstractSolverState
 using GeometricEquations: equation
 using SimpleSolvers: SimpleSolvers, NonlinearSolverException
 
-import GeometricIntegratorsBase: initsolver
+import GeometricIntegratorsBase: initsolver, issolvermethod
 import GeometricSolvers as GS
+
+# a GeometricSolvers method is a `default_solver` that the contract of `GeometricMethod` accepts
+issolvermethod(::GS.NonlinearMethod) = true
 
 # The solver of an integrator for a GeometricSolvers method `method`, with its `options`.
 #
