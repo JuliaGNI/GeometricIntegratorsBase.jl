@@ -7,6 +7,43 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased] — targeting 0.7.3
+
+### New Features
+
+* A package extension, `GeometricIntegratorsBaseGeometricSolversExt`, solves the nonlinear system
+  of a time step with a method of GeometricSolvers. With GeometricSolvers loaded,
+  `GeometricIntegrator(problem, method; solver = GeometricSolvers.Newton())` selects it; any
+  subtype of `GeometricSolvers.NonlinearMethod` is accepted, and the tests run `Newton()` and
+  `Fallback(Anderson(4), Newton())`. The GeometricSolvers solver is built at the first step and
+  reused at every later one. The SimpleSolvers path is unchanged, and `default_solver` stays
+  SimpleSolvers' `Newton()`. The constructor of `GeometricIntegrator` no longer restricts its
+  solver method to a `SolverMethod`, so an object that is no method raises its `MethodError` from
+  `initsolver`.
+* The options map one to one onto `GeometricSolvers.Options`: `f_abstol` and `min_iterations`
+  pass unchanged, the default `f_stall_window` is dropped and any other value raises an
+  `ArgumentError`, and every other key passes on, so a key that only SimpleSolvers knows raises a
+  `MethodError`. An `f_abstol` that is not a non-negative number, such as a negative value, `NaN`
+  or `missing`, raises an `ArgumentError` when the integrator is built; the SimpleSolvers path
+  still accepts any value. An option that neither the caller nor `default_options` sets keeps the
+  default of GeometricSolvers, so `max_iterations` is 100 on this path.
+  `SimpleSolvers.config(solver(int))` returns the `Options`.
+* A failed step is reported by its code. `NONFINITE` and `SINGULAR` throw a
+  `NonlinearSolverException`, which `integrate!` catches, so the solution stays valid up to the
+  step before. `STALLED`, `MAXITERS` and `LINESEARCH_FAILED` warn at the occurrences 1, 2, 4,
+  8, … of any of them in one solver, and return the status, which `check_solver_status`
+  receives through its fallback.
+
+### Compatibility
+
+* GeometricSolvers is a weak dependency, with compat `"0.1.1"`, the first release with
+  `NonlinearMethod`.
+
+* The `julia` floor rises from `"1.12"` to `"1.13"`, the first Julia that GeometricSolvers
+  supports. Every other `[compat]` floor of the package, its tests and its docs already admits
+  Julia 1.13 in the General registry, so no other floor moves.
+
+
 ## 0.7.2
 
 ### New Features

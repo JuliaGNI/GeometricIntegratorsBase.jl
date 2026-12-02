@@ -37,7 +37,7 @@ end
 function GeometricIntegrator(
         problem::AbstractProblem,
         integratormethod::GeometricMethod,
-        solvermethod::SolverMethod,
+        solvermethod,
         iguess::Union{InitialGuess, Extrapolation};
         method = initmethod(integratormethod, problem),
         caches = CacheDict(problem, method),
