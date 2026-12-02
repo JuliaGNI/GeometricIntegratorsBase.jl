@@ -7,6 +7,19 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased] — targeting 0.7.4
+
+### New Features
+
+* The contract of `GeometricMethod` accepts a GeometricSolvers method as the `default_solver` of
+  a method. With GeometricSolvers loaded, `interface_violations` gives no `:type` entry for a
+  `default_solver` that answers a `GeometricSolvers.NonlinearMethod`, such as `Newton()` or
+  `Fallback(Anderson(4), Newton())`, and `GeometricIntegrator(problem, method)` solves each step
+  with it. A value that is neither such a method nor a `GeometricBase.SolverMethod` keeps its
+  `:type` entry. The `default_solver` of `ImplicitEuler`, `ImplicitMidpoint` and `CrankNicolson`
+  stays SimpleSolvers' `Newton()`.
+
+
 ## 0.7.3
 
 ### New Features
