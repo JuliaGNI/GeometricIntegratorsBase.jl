@@ -188,12 +188,13 @@ end
     end
 end
 
-@testset "Keys and values that GeometricSolvers refuses" begin
+@testset "Keys and values that are refused" begin
     ode = odeproblem()
     build(; kwargs...) = GeometricIntegrator(ode, ImplicitMidpoint(); solver = GS.Newton(), kwargs...)
     @test_throws r"^MethodError: no method matching (GeometricSolvers\.)?Options\(.*regularization_factor::Float64\)" build(regularization_factor = 1e-5)
-    @test_throws r"^ArgumentError: f_abstol must be non-negative, got -1.0$" build(f_abstol = -1.0)
-    @test_throws r"^ArgumentError: f_abstol must be non-negative, got NaN$" build(f_abstol = NaN)
+    for a in (-1.0, NaN, missing)
+        @test_throws Regex("^ArgumentError: f_abstol = $(a) is refused: ") build(f_abstol = a)
+    end
     int = build(f_abstol = 0.0)
     @test config(solver(int)).f_abstol == 0
 end

@@ -23,8 +23,10 @@ so that a compat-only bump can be told apart from an interface change.
 * The options map one to one onto `GeometricSolvers.Options`: `f_abstol` and `min_iterations`
   pass unchanged, the default `f_stall_window` is dropped and any other value raises an
   `ArgumentError`, and every other key passes on, so a key that only SimpleSolvers knows raises a
-  `MethodError`. An option that neither the caller nor `default_options` sets keeps the default
-  of GeometricSolvers, so `max_iterations` is 100 on this path.
+  `MethodError`. An `f_abstol` that is not a non-negative number, such as a negative value, `NaN`
+  or `missing`, raises an `ArgumentError` when the integrator is built; the SimpleSolvers path
+  still accepts any value. An option that neither the caller nor `default_options` sets keeps the
+  default of GeometricSolvers, so `max_iterations` is 100 on this path.
   `SimpleSolvers.config(solver(int))` returns the `Options`.
 * A failed step is reported by its code. `NONFINITE` and `SINGULAR` throw a
   `NonlinearSolverException`, which `integrate!` catches, so the solution stays valid up to the

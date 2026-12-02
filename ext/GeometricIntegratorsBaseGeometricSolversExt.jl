@@ -56,6 +56,12 @@ function initsolver(solvermethod::GS.NonlinearMethod, method::GeometricMethod,
         "f_stall_window = $(f_stall_window) has no counterpart in GeometricSolvers; " *
         "a GeometricSolvers method takes only the default"))
 
+    # an `f_abstol` that is no non-negative number is refused here, before `Options`, with this
+    # package's message
+    f_abstol = get(kwargs, :f_abstol, 0)
+    f_abstol isa Real && f_abstol >= 0 || throw(ArgumentError(
+        "f_abstol = $(f_abstol) is refused: a GeometricSolvers method needs a non-negative number"))
+
     # every other option passes on: `Options` raises a `MethodError` on a key it does not know
     GeometricSolver(solvermethod, GS.Options(real(eltype(x)); kwargs...), Ref{Any}(nothing), Ref(0))
 end
