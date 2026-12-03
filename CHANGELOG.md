@@ -9,7 +9,7 @@ so that a compat-only bump can be told apart from an interface change.
 
 ## [Unreleased]
 
-### Bug Fixes
+### Fixes
 
 * With a GeometricSolvers method, `solve_with_status!` infers the concrete
   `GeometricSolvers.SolverStatus{R}`, with `R` the real type of the iterate, in place of the
