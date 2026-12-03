@@ -3,10 +3,11 @@ using GeometricEquations
 using GeometricSolutions
 using Test
 
+import GeometricBase
 import GeometricSolvers
 import SimpleSolvers
 
-using GeometricIntegratorsBase: CacheType, ImplicitEulerCache, ODEMethod
+using GeometricIntegratorsBase: CacheType, GeometricMethod, ImplicitEulerCache, ODEMethod
 using GeometricIntegratorsBase: default_solver, equations, nlsolution, solutionstep, solver,
                                 solverstate, solversize, timestep
 using SimpleSolvers: NonlinearSolver, config, status
@@ -22,23 +23,28 @@ const WARN = Base.CoreLogging.Warn
 
 # A minimal implicit Euler method with its own type, so that a test can narrow
 # `check_solver_status` to it without changing the policy of the methods of the package. Its
-# override records every status it receives.
+# override records every status it receives. `GSDefaultMethod` is the same method, with a
+# GeometricSolvers method as its `default_solver`.
 struct TestMethod <: ODEMethod end
+struct GSDefaultMethod <: ODEMethod end
+GeometricIntegratorsBase.default_solver(::GSDefaultMethod) = GS.Newton()
+
+const TestMethods = Union{TestMethod, GSDefaultMethod}
 
 const RECORDED = Any[]
 
-function GeometricIntegratorsBase.Cache{ST}(problem::ODEProblem, ::TestMethod; kwargs...) where {ST}
+function GeometricIntegratorsBase.Cache{ST}(problem::ODEProblem, ::TestMethods; kwargs...) where {ST}
     ImplicitEulerCache{ST}(initial_conditions(problem))
 end
-GeometricIntegratorsBase.CacheType(ST, ::ODEProblem, ::TestMethod) = ImplicitEulerCache{ST}
-function GeometricIntegratorsBase.solversize(::TestMethod, problem::ODEProblem)
+GeometricIntegratorsBase.CacheType(ST, ::ODEProblem, ::TestMethods) = ImplicitEulerCache{ST}
+function GeometricIntegratorsBase.solversize(::TestMethods, problem::ODEProblem)
     length(initial_conditions(problem).q)
 end
 
 # b = v(q̄ + Δt x) - x, with x the velocity of the step
 function GeometricIntegratorsBase.residual!(
         b::AbstractVector{ST}, x::AbstractVector{ST}, sol,
-        params, int::GeometricIntegrator{<:TestMethod}) where {ST}
+        params, int::GeometricIntegrator{<:TestMethods}) where {ST}
     c = GeometricIntegratorsBase.cache(int, ST)
     c.q .= sol.q .+ timestep(int) .* x
     equations(int).v(c.v, sol.t, c.q, params)
@@ -46,14 +52,14 @@ function GeometricIntegratorsBase.residual!(
 end
 
 function GeometricIntegratorsBase.integrate_step!(sol, history, params,
-        int::GeometricIntegrator{<:TestMethod, <:ODEProblem})
+        int::GeometricIntegrator{<:TestMethods, <:ODEProblem})
     solverstatus = SimpleSolvers.solve_with_status!(
         nlsolution(int), solver(int), solverstate(int), (sol, params, int))
     check_solver_status(solverstatus, int)
     sol.q .+= timestep(int) .* nlsolution(int)
 end
 
-function GeometricIntegratorsBase.check_solver_status(status, int::GeometricIntegrator{<:TestMethod})
+function GeometricIntegratorsBase.check_solver_status(status, int::GeometricIntegrator{<:TestMethods})
     push!(RECORDED, status)
     status
 end
@@ -315,6 +321,65 @@ end
     @test_throws r"^Nonlinear Solver Exception: GeometricSolvers returned SINGULAR after " integrate!(
         solstep, int)
     @test status(solver(int), solverstate(int)).code == GS.SINGULAR
+end
+
+# A method under no family whose `default_solver` answers `s`
+struct DefaultSolverMethod{S} <: GeometricMethod
+    s::S
+end
+GeometricIntegratorsBase.default_solver(m::DefaultSolverMethod) = m.s
+
+const NO_SOLVER_METHODS = (1, nothing, GS.Newton, GS.SVDFactorization())
+
+@testset "A GeometricSolvers method passes the contract" begin
+    for s in (GS.Newton(), GS.Fallback(GS.Anderson(4), GS.Newton()))
+        @test isempty(GeometricBase.interface_violations(DefaultSolverMethod(s)))
+    end
+    @test isempty(GeometricBase.interface_violations(GSDefaultMethod()))
+end
+
+@testset "A value that is no solver method keeps its violation" begin
+    for s in NO_SOLVER_METHODS
+        v = GeometricBase.interface_violations(DefaultSolverMethod(s))
+        @test [(e.f, e.kind) for e in v] == [(:default_solver, :type)]
+        @test only(v).detail == "answers a value of type $(typeof(s))"
+    end
+    @test only(GeometricBase.interface_violations(DefaultSolverMethod(1))).detail ==
+          "answers a value of type Int64"
+    @test only(GeometricBase.interface_violations(DefaultSolverMethod(nothing))).detail ==
+          "answers a value of type Nothing"
+end
+
+@testset "The predicate of a solver method" begin
+    issolvermethod = GeometricIntegratorsBase.issolvermethod
+    for s in (SimpleSolvers.Newton(), GS.Newton(), GS.Anderson(4),
+        GS.Fallback(GS.Anderson(4), GS.Newton()))
+        @test issolvermethod(s) === true
+    end
+    for s in NO_SOLVER_METHODS
+        @test issolvermethod(s) === false
+    end
+    @test :issolvermethod ∉ names(GeometricIntegratorsBase)
+end
+
+@testset "A GeometricSolvers default reaches the solve" begin
+    ode = odeproblem()
+    int = GeometricIntegrator(ode, GSDefaultMethod())
+    @test solver(int) isa Ext.GeometricSolver
+    @test solver(int).method === GS.Newton()
+
+    sol = GeometricSolution(ode)
+    @test ntime(sol) == 10
+    empty!(RECORDED)
+    for n in 1:ntime(sol)
+        @test_logs integrate!(sol, int, n, n)
+    end
+    @test length(RECORDED) == 10
+    @test all(st -> st isa GS.SolverStatus && st.code == GS.SUCCESS, RECORDED)
+    @test sol.q[10] != sol.q[0]
+
+    ref = quiet_integrate(GeometricIntegrator(ode, GSDefaultMethod(); solver = GS.Newton()))
+    @test all(n -> isapprox(sol.q[n], ref.q[n]; rtol = 8 * eps(Float64)), 0:10)
 end
 
 @testset "An override of the status hook still applies" begin
