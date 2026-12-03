@@ -7,6 +7,17 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### Bug Fixes
+
+* With a GeometricSolvers method, `solve_with_status!` infers the concrete
+  `GeometricSolvers.SolverStatus{R}`, with `R` the real type of the iterate, in place of the
+  abstract `SolverStatus`. The extension holds the built solver as a `RefValue{Any}`, so the
+  status was inferred only as abstract, and each step of a consumer paid for dynamic dispatch and
+  allocations; the extension now asserts the type of the status. Results do not change.
+
+
 ## 0.7.4
 
 ### New Features
