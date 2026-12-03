@@ -64,6 +64,28 @@ function GeometricIntegratorsBase.check_solver_status(status, int::GeometricInte
     status
 end
 
+# A dependent package's step solve, which names the step solve and its exception through
+# GeometricIntegratorsBase alone and names no SimpleSolvers. `caught` returns the exception that
+# the step throws when it is a `NonlinearSolverException`, and rethrows any other.
+module StepSolveDependent
+import GeometricIntegratorsBase: NonlinearSolverException, solve_with_status!
+import GeometricIntegratorsBase: nlsolution, solver, solverstate
+
+function step!(sol, params, int)
+    solve_with_status!(nlsolution(int), solver(int), solverstate(int), (sol, params, int))
+end
+
+function caught(sol, params, int)
+    try
+        step!(sol, params, int)
+        nothing
+    catch e
+        e isa NonlinearSolverException || rethrow()
+        e
+    end
+end
+end
+
 # the largest difference in q between two solutions, over every time step
 maxdiff(a, b) = maximum(maximum(abs.(a.q[n] .- b.q[n])) for n in eachindex(a.t))
 
@@ -391,4 +413,35 @@ end
     @test length(RECORDED) == 1
     @test RECORDED[1] isa GS.SolverStatus
     @test RECORDED[1] === status(solver(int), solverstate(int))
+end
+
+@testset "The step solve and its exception are public names" begin
+    @test Base.ispublic(GeometricIntegratorsBase, :solve_with_status!)
+    @test Base.ispublic(GeometricIntegratorsBase, :NonlinearSolverException)
+    @test !Base.isexported(GeometricIntegratorsBase, :solve_with_status!)
+    @test !Base.isexported(GeometricIntegratorsBase, :NonlinearSolverException)
+    @test GeometricIntegratorsBase.solve_with_status! === SimpleSolvers.solve_with_status!
+    @test GeometricIntegratorsBase.NonlinearSolverException ===
+          SimpleSolvers.NonlinearSolverException
+    @test any(m -> m.module === Ext, methods(GeometricIntegratorsBase.solve_with_status!))
+end
+
+@testset "A dependent calls the step solve through GeometricIntegratorsBase alone" begin
+    @test !isdefined(StepSolveDependent, :SimpleSolvers)
+
+    ode = odeproblem()
+    int = GeometricIntegrator(ode, TestMethod(); solver = GS.Newton())
+    solstep = solutionstep(int, GeometricSolution(ode)[0])
+    st = StepSolveDependent.step!(current(solstep), parameters(solstep), int)
+    @test st isa GS.SolverStatus
+    @test st.code == GS.SUCCESS
+
+    allnan_v(v, t, q, params) = (v[1] = NaN; nothing)
+    allnanprob = ODEProblem(allnan_v, (0.0, 0.5), 0.1, [1.0])
+    int = GeometricIntegrator(allnanprob, TestMethod(); solver = GS.Newton())
+    solstep = solutionstep(int, GeometricSolution(allnanprob)[0])
+    e = StepSolveDependent.caught(current(solstep), parameters(solstep), int)
+    @test e isa SimpleSolvers.NonlinearSolverException
+    @test startswith(e.msg, "GeometricSolvers returned NONFINITE after ")
+    @test status(solver(int), solverstate(int)).code == GS.NONFINITE
 end
