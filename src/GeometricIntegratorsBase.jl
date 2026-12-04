@@ -37,6 +37,13 @@ import GeometricBase: reference
 import GeometricEquations: problem
 import SimpleSolvers: NonlinearSolverException, NonlinearSolverMethod
 import SimpleSolvers: cache, initialize!, method
+import SimpleSolvers: solve_with_status!
+
+# The step solve and the exception that a failed step throws are public, not exported: a package
+# that implements `integrate_step!` names them through this package and need not name
+# SimpleSolvers. Both are SimpleSolvers' own objects, and the GeometricSolvers extension adds its
+# method to the same function.
+public solve_with_status!, NonlinearSolverException
 
 # The problem unions of GeometricEquations also cover the constrained variants, that is
 # `AbstractProblemODE` includes `DAEProblem`, `AbstractProblemPODE` includes `PDAEProblem` and

@@ -7,7 +7,16 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
-## [Unreleased]
+## [Unreleased] — targeting 0.7.5
+
+### New Features
+
+* The step solve `solve_with_status!` and the exception `NonlinearSolverException` are `public`
+  names of GeometricIntegratorsBase, and neither is exported. A package that implements
+  `integrate_step!` calls `GeometricIntegratorsBase.solve_with_status!` and catches
+  `GeometricIntegratorsBase.NonlinearSolverException` without naming SimpleSolvers. Both are
+  SimpleSolvers' own objects, so a caller that names `SimpleSolvers.solve_with_status!` calls the
+  same function, and with GeometricSolvers loaded the extension's method is a method of it.
 
 ### Fixes
 
