@@ -206,6 +206,19 @@ end
     @test eltype(sol.q[end]) == Float32
 end
 
+# The solver is held as a `RefValue{Any}`, so the status of a step is inferred only from the
+# assertion on the value that `GS.solve!` returns.
+@testset "The status of a step is inferred in the real type of $T" for T in (Float64, Float32)
+    ode = odeproblem(T.(HarmonicOscillator.x₀))
+    int = GeometricIntegrator(ode, ImplicitMidpoint(); solver = GS.Newton())
+    sol = GeometricSolution(ode)
+    integrate!(sol, int, 1, 1)
+    argtypes = (typeof(nlsolution(int)), typeof(solver(int)), typeof(solverstate(int)),
+        Tuple{Any, Any, typeof(int)})
+    @test Base.return_types(SimpleSolvers.solve_with_status!, argtypes) ==
+          [GS.SolverStatus{T}]
+end
+
 @testset "The stall window" begin
     ode = odeproblem()
     @test GeometricIntegrator(ode, ImplicitMidpoint(); solver = GS.Newton()) isa

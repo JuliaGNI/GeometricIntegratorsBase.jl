@@ -24,7 +24,9 @@ issolvermethod(::GS.NonlinearMethod) = true
 # `GS.NonlinearSolver` is built at the first step and held in `held` for every later step. Its
 # type holds the type of the parameters, which holds the integrator, which holds this solver, so
 # a typed field would make a type cycle: `held` is a `RefValue{Any}`, and `GS.solve!` dispatches
-# on the type of the solver it holds. `failures` counts the steps that returned a code that warns.
+# on the type of the solver it holds. The status it returns is asserted as a
+# `GS.SolverStatus{R}`, so the status of a step is inferred. `failures` counts the steps that
+# returned a code that warns.
 struct GeometricSolver{M <: GS.NonlinearMethod, R <: Real, O <: GS.Options{R}} <:
        AbstractSolver
     method::M
@@ -71,14 +73,14 @@ function initsolver(solvermethod::GS.NonlinearMethod, method::GeometricMethod,
 end
 
 function SimpleSolvers.solve_with_status!(
-        x, s::GeometricSolver, state::GeometricSolverState, params)
+        x, s::GeometricSolver{M, R}, state::GeometricSolverState, params) where {M, R}
     held = s.held[]
     if held === nothing
         held = GS.init(
             GS.NonlinearProblem(residual!), x, s.method, params; options = s.options)
         s.held[] = held
     end
-    st = last(GS.solve!(held, x, params))
+    st = last(GS.solve!(held, x, params))::GS.SolverStatus{R}
     state.status = st
     return report(s, st)
 end
