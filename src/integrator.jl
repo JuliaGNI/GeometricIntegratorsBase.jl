@@ -49,15 +49,28 @@ function GeometricIntegrator(
         caches = CacheDict(problem, method),
         options...
 )
-    # the prototype of the parameters of a step, `(sol, params, withoutsolver(int))`, of exactly
-    # the types that `integrate!` passes at each step
     view = GeometricIntegrator(problem, method, caches, nothing, iguess)
-    solstep = SolutionStep(problem)
-    p = (current(solstep), parameters(solstep), view)
+    p = step_parameters(solvermethod, view)
     solver = initsolver(solvermethod, method, caches, p;
         merge(default_options(method, problem), options)...)
     GeometricIntegrator(problem, method, caches, solver, iguess)
 end
+
+# The prototype of the parameters of a step, `(sol, params, withoutsolver(int))`, of exactly the
+# types that `integrate!` passes at each step. Only a GeometricSolvers solver is typed by it, so
+# for any other `solvermethod` no solution step is built.
+function step_parameters(::GeometricSolvers.NonlinearMethod, view::GeometricIntegrator)
+    solstep = step_solution(problem(view))
+    return (current(solstep), parameters(solstep), view)
+end
+
+step_parameters(solvermethod, ::GeometricIntegrator) = nothing
+
+# The solution step whose state a step of an integrator on `problem` receives. A sub-integrator on
+# a `SubstepProblem` steps the solution of its parent problem, and GeometricEquations defines no
+# `initialstate` for a `SubstepProblem`.
+step_solution(problem::GeometricProblem) = SolutionStep(problem)
+step_solution(problem::SubstepProblem) = SolutionStep(parent(problem))
 
 function GeometricIntegrator(
         problem::AbstractProblem,
@@ -114,7 +127,10 @@ end
 Performs one integration step of an integrator.
 
 The generic step of an integrator with a solver calls `solve_step!`, then
-`update!(sol, params, nlsolution(int), int)`, and returns the status of the solve.
+`update!(sol, params, nlsolution(int), int)`, and returns the status of the solve. A method
+that defines its own `integrate_step!` and solves returns the `GeometricSolvers.SolverStatus`
+of `solve_step!`: `integrate!` reads any other return value as no status, so a failed solve
+would then go unreported.
 """
 function integrate_step! end
 

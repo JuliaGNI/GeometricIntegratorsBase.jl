@@ -3,11 +3,14 @@ using Test
 
 using GeometricIntegratorsBase: ODEMethod
 using GeometricIntegratorsBase: equations, method, timestep
-using GeometricEquations: GeometricProblem, ODEProblem
+using GeometricIntegratorsBase: current, history, parameters, withoutsolver
+using GeometricEquations: GeometricProblem, ODEProblem, SubstepProblem
 
 import GeometricIntegratorsBase: integrate_step!
+import GeometricSolvers
 
 include("helpers/harmonic_oscillator.jl")
+import .HarmonicOscillator
 import .HarmonicOscillator: odeproblem
 
 struct ExplicitEulerTest <: ODEMethod end
@@ -72,3 +75,35 @@ sol_breakdown = @test_logs (:warn, r"^Nonlinear solver failed at timestep n=4") 
 # the steps from the breakdown on were never computed, so they are still the allocated zeros —
 # which is what the warning has to say, since nothing in the solution itself marks the end
 @test all(n -> all(iszero, sol_breakdown.q[n]), 4:lastindex(sol_breakdown.q))
+
+# A sub-integrator on a `SubstepProblem` builds, and steps the solution of its parent problem, as
+# a splitting or composition integrator runs it. GeometricEquations defines no `initialstate` for
+# a `SubstepProblem`, so nothing may build a solution step of the substep problem itself.
+# One Lie–Trotter step of the split oscillator, q̇₁ = q₂ then q̇₂ = -k q₁: along each substep
+# the vector field is constant, so every method gives the exact substep flow.
+@testset "A sub-integrator on a SubstepProblem with $(nameof(typeof(m)))" for m in (
+    ExplicitEuler(), ImplicitEuler(), ImplicitMidpoint())
+    sode = HarmonicOscillator.sodeproblem([0.5, 0.2])
+    subints = [GeometricIntegrator(SubstepProblem(sode, 1.0, i), m) for i in 1:2]
+    solstep = GeometricIntegratorsBase.SolutionStep(sode)
+    GeometricIntegratorsBase.initialize!(solstep, sode)
+    GeometricIntegratorsBase.reset!(solstep, 0.1)
+    sol, hist, params = current(solstep), history(solstep), parameters(solstep)
+    for subint in subints
+        GeometricIntegratorsBase.initial_guess!(sol, hist, params, subint)
+        integrate_step!(sol, hist, params, subint)
+    end
+    q₁ = 0.5 + 0.1 * 0.2
+    @test sol.q ≈ [q₁, 0.2 - 0.1 * HarmonicOscillator.k * q₁] atol=1e-14
+end
+
+# Only a GeometricSolvers method is typed by the parameters of a step, so no other solver value
+# builds a solution step: an integrator without a solver builds on any problem.
+@testset "The prototype of the parameters of a step" begin
+    view = withoutsolver(GeometricIntegrator(odeproblem(), ImplicitMidpoint()))
+    p = GeometricIntegratorsBase.step_parameters(GeometricSolvers.Newton(), view)
+    @test p isa Tuple{<:Any, <:Any, typeof(view)}
+    @test p[3] === view
+    @test GeometricIntegratorsBase.step_parameters(nothing, view) === nothing
+    @test GeometricIntegratorsBase.step_parameters(1, view) === nothing
+end

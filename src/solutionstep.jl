@@ -421,7 +421,7 @@ For each component `i` of the state variable:
 @noinline function enforce_periodicity!(solstep::SolutionStep)
     # the keys are a tuple of `Val`s of variables of different types; one call per key
     # makes the type of each variable concrete inside `_enforce_periodicity!`
-    map(s -> _enforce_periodicity!(solstep, s), solutionkeys(solstep))
+    foreach(s -> _enforce_periodicity!(solstep, s), solutionkeys(solstep))
     return nothing
 end
 

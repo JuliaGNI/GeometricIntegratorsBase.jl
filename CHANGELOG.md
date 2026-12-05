@@ -30,8 +30,10 @@ so that a compat-only bump can be told apart from an interface change.
   the time step and says that the solution is valid up to the step before; it warns on `MAXITERS`,
   `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes on.
   `NonlinearSolverException`, `check_solver_status`, `solve_with_status!` and the extension's
-  back-off are removed. A run whose solves do not converge now warns, where the status of a
-  non-converged step was passed on in silence (`KNOWN_ISSUES.md` K5).
+  back-off are removed. The loop of `integrate!` acts on the status of every step, where
+  `check_solver_status` returned it unused (`KNOWN_ISSUES.md` K5): the warnings name the time step
+  and back off per run, where the extension's warnings backed off per solver and named no time
+  step.
 * `issolvermethod`, `default_linesearch`, `DEFAULT_F_STALL_WINDOW` and the export of `NoSolver`
   are removed. `cache`, `method` and `initialize!` are functions of this package, no longer
   SimpleSolvers' functions.

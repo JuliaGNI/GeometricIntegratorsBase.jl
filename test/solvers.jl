@@ -96,15 +96,18 @@ end
     @test sol.q[end] != sol.q[0]
     @test maxdiff(sol, integrate(prob, m)) <= TOL[sname]
 
-    # the step allocates nothing: 2N steps take the bytes of N steps
+    # the step allocates nothing: 2N steps take the bytes of N steps. The 16 B of slack is the
+    # quantum by which Windows rounds the figures; 16 B per step over the N extra steps is 800 B.
+    # The control shows that the helper sees an allocation.
     N = 50
+    @test allocations(collect, (1:N,)) > 0
     Δt = timestep(prob)
     lprob = mkprob(; timespan = (0.0, 2N * Δt), timestep = Δt)
     lint = GeometricIntegrator(lprob, m; solver = s)
     lsol = GeometricSolution(lprob)
     b1 = allocations(integrate!, (lsol, lint, 1, N))
     b2 = allocations(integrate!, (lsol, lint, 1, 2N))
-    @test abs(b2 - b1) <= 32
+    @test abs(b2 - b1) <= 16
 end
 
 @testset "The status of a step is inferred in $T" for T in (Float64, Float32)

@@ -144,3 +144,52 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   stays as it is for now. VlasovMethods has the same pattern in its own `CacheDict`.
 - **kind:** defect
 - **found:** 2026-11-09
+
+### K16 · A `BigFloat` problem fails in the Jacobian of GeometricSolvers' default `Newton()` — open
+
+- **location:** `src/solvers.jl:117`
+- **evidence:**
+
+  `BigFloat` is not one of the precisions that the package claims (`Float64`, `Float32`). With
+  GeometricSolvers 0.1.4, the default `Newton()` computes its Jacobian with chunked ForwardDiff,
+  and a step on `BigFloat` duals throws in `GeometricSolvers.jacobian!!` (`src/ad/chunked.jl:115`
+  of GeometricSolvers). `ImplicitEuler`, `ImplicitMidpoint` and `CrankNicolson` all fail so.
+  Reproducer, with the test environment of the package:
+
+  ```julia
+  include("test/helpers/harmonic_oscillator.jl"); using .HarmonicOscillator
+  p = odeproblem(BigFloat.(HarmonicOscillator.x₀); timestep = big(0.1),
+      timespan = (big(0.0), big(1.0)))
+  int = GeometricIntegrator(p, ImplicitMidpoint())   # builds
+  integrate(int)   # UndefRefError: access to undefined reference
+  ```
+
+  The fix belongs in GeometricSolvers.
+- **kind:** upstream
+- **found:** 2026-12-05
+
+### K17 · `scripts/verify_shared_generics.jl` cannot load the registered GeometricIntegrators against 0.8 — open
+
+- **location:** `scripts/verify_shared_generics.jl:21`
+- **evidence:**
+
+  The script adds the registered GeometricIntegrators (`Pkg.add(["GeometricIntegrators", …])`)
+  and loads it beside this package. Every registered version calls `solve_with_status!` or
+  `check_solver_status`, which 0.8 removes: each of the cached versions 0.18.5–0.20.0 in
+  `~/.julia/packages/GeometricIntegrators/` names one of them in 24 files of `src/`. The script
+  therefore runs against this package only once GeometricIntegrators is ported to 0.8.
+- **kind:** not verified
+- **found:** 2026-12-05; a limit of the plan's decision that 0.8 keeps no transitional path
+
+### K18 · The construction of an integrator with a solver is not inferred — open
+
+- **location:** `src/integrator.jl:43`
+- **evidence:**
+
+  `Base.return_types(p -> GeometricIntegrator(p, ImplicitMidpoint()), (typeof(odeproblem()),))`
+  is not a concrete type; for `ExplicitEuler()` it is. The causes are `GeometricSolvers.init`,
+  whose ForwardDiff chunk size depends on a length known at run time, and `SolutionStep`. The cost
+  falls on the construction only: the steps run behind the function barrier of
+  `integrate(integrator)`, and their status is inferred.
+- **kind:** found late
+- **found:** 2026-12-05
