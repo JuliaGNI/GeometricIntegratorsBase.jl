@@ -100,8 +100,8 @@ defaults of `GeometricMethod` that take no problem follow, in the order `initmet
 - `:throws`: the call throws; `detail` names the exception's type. An `InterruptException` is
   thrown again.
 - `:type`: `initmethod` answers other than a `GeometricMethod`, `default_solver` neither
-  `nothing` nor a `GeometricSolvers.NonlinearMethod`, `default_iguess` neither an `InitialGuess` nor an
-  `Extrapolation`, `default_projection` other than a `ProjectionMethod`, or
+  `nothing` nor a `GeometricSolvers.NonlinearMethod`, `default_iguess` neither an
+  `InitialGuess` nor an `Extrapolation`, `default_projection` other than a `ProjectionMethod`, or
   `default_extrapolation` other than an `Extrapolation`; `detail` names the type of the answer.
   `nullvector` and `tableau` have no type rule.
 - `:value`: `method` is a subtype of one of the twelve family types, such as `ODEMethod`, and the

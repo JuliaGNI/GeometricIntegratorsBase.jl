@@ -407,7 +407,8 @@ consistency for initial guesses in iterative solvers.
 
 # Details
 This function iterates through all variables in the solution step and
-calls `enforce_periodicity!` on each one. Variables that support
+treats each one in a call of its own, so that the variable's type is
+concrete and the step allocates nothing. Variables that support
 periodicity will have their boundary conditions enforced, while others
 will be unaffected.
 
@@ -418,34 +419,39 @@ For each component `i` of the state variable:
 - Apply the same adjustment to all historical values `state(solstep, j)[s][i]` for consistency
 """
 @noinline function enforce_periodicity!(solstep::SolutionStep)
-    # loop through all solution variables
-    for s in solutionkeys(solstep)
-        v = state(solstep, 0)[s]
-        # loop through all components of state variable v
-        for i in eachindex(v)
-            # check if component i is periodic and if so outside of its range
-            if isperiodic(v, i)# && !verifyrange(s[0], i)
-                # compute range size Δs
-                Δs = (range(v, i)[end] - range(v, i)[begin])
-                # add Δs as long as value is below range
-                while v[i] < range(v, i)[begin]
-                    v[i] += Δs
-                    # add Δs for all entries of history to allow for consistent initial guesses
-                    for j in eachsolution(solstep)
-                        state(solstep, j)[s][i] += Δs
-                    end
+    # the keys are a tuple of `Val`s of variables of different types; one call per key
+    # makes the type of each variable concrete inside `_enforce_periodicity!`
+    map(s -> _enforce_periodicity!(solstep, s), solutionkeys(solstep))
+    return nothing
+end
+
+function _enforce_periodicity!(solstep::SolutionStep, s)
+    v = state(solstep, 0)[s]
+    # loop through all components of state variable v
+    for i in eachindex(v)
+        # check if component i is periodic and if so outside of its range
+        if isperiodic(v, i)# && !verifyrange(s[0], i)
+            # compute range size Δs
+            Δs = (range(v, i)[end] - range(v, i)[begin])
+            # add Δs as long as value is below range
+            while v[i] < range(v, i)[begin]
+                v[i] += Δs
+                # add Δs for all entries of history to allow for consistent initial guesses
+                for j in eachsolution(solstep)
+                    state(solstep, j)[s][i] += Δs
                 end
-                # subtract Δs as long as value is above range
-                while v[i] > range(v, i)[end]
-                    v[i] -= Δs
-                    # subtract Δs for all entries of history to allow for consistent initial guesses
-                    for j in eachsolution(solstep)
-                        state(solstep, j)[s][i] -= Δs
-                    end
+            end
+            # subtract Δs as long as value is above range
+            while v[i] > range(v, i)[end]
+                v[i] -= Δs
+                # subtract Δs for all entries of history to allow for consistent initial guesses
+                for j in eachsolution(solstep)
+                    state(solstep, j)[s][i] -= Δs
                 end
             end
         end
     end
+    return nothing
 end
 
 function initialize!(solstep::SolutionStep, problem::GeometricProblem,

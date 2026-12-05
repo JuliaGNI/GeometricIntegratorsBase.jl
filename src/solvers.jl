@@ -91,8 +91,9 @@ function solver_options(::Type{T}; options...) where {T <: Real}
 end
 
 # `initsolver(solvermethod, method, caches, p; options...)` builds the solver of an integrator.
-# `p` is a prototype of the parameters of a step, `(sol, params, withoutsolver(int))`: GeometricSolvers
-# types its solver by the type of `p` and refuses a step whose parameters have another type.
+# `p` is a prototype of the parameters of a step, `(sol, params, withoutsolver(int))`:
+# GeometricSolvers types its solver by the type of `p` and refuses a step whose parameters have
+# another type.
 #
 # A method that solves no nonlinear system has no `nlsolution` in its caches, and takes `nothing`.
 # A method that has no cache for the problem at hand does not implement it: without the check the
