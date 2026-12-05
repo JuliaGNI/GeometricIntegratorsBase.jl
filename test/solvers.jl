@@ -1,124 +1,387 @@
 using GeometricIntegratorsBase
+using GeometricEquations
+using GeometricSolutions
 using Test
 
-import GeometricIntegratorsBase: DEFAULT_F_STALL_WINDOW
-import GeometricIntegratorsBase: default_linesearch, default_options, initsolver
+import GeometricBase
+import GeometricSolvers
+import FiniteDiff
 
-using SimpleSolvers: Backtracking, F_STALL_REPORT_MINIMUM
-using SimpleSolvers: NewtonSolver, NonlinearSolverStatus, SolverState, isconverged,
-                     solve_with_status!
-using SimpleSolvers: dominant_linesearch_outcome
+using ADTypes: AutoFiniteDiff, AutoForwardDiff
+using GeometricIntegratorsBase: default_options, default_solver, nlsolution, solutionstep,
+                                solve_step!, solver, step_outcome, timestep, withoutsolver
 
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
+include("helpers/nonlinear.jl")
+using .NonlinearProblems
 
-struct TestMethod <: GeometricMethod end
+const GS = GeometricSolvers
+const WARN = Base.CoreLogging.Warn
 
-prob = odeproblem()
+# the largest difference in q between two solutions, over every time step
+maxdiff(a, b) = maximum(maximum(abs.(a.q[n] .- b.q[n])) for n in eachindex(a.t))
 
-caches = CacheDict(prob, TestMethod())
+# the messages of the records at Warn or above
+warnings(logs) = [string(l.message) for l in logs if l.level >= WARN]
 
-@test initsolver(NoSolver(), TestMethod(), caches) == NoSolver()
+# the exception that `f()` throws, or `nothing`
+thrown(f) =
+    try
+        f()
+        nothing
+    catch e
+        e
+    end
 
-# the untyped `default_linesearch` is the downstream hook and must keep working unchanged,
-# while the typed one builds the method at the working precision directly
-@test default_linesearch() isa Backtracking{Float64}
-@test default_linesearch(TestMethod()) isa Backtracking{Float64}
-@test default_linesearch(Float32) isa Backtracking{Float32}
-@test default_linesearch(Float32, TestMethod()) isa Backtracking{Float32}
+# the bytes of the second of two calls, through a function barrier
+allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
 
-@test default_linesearch(BigFloat) isa Backtracking{BigFloat}
+const SOLVERS = [
+    "Newton()" => GS.Newton(),
+    "Newton(; jacobian = AutoForwardDiff())" => GS.Newton(; jacobian = AutoForwardDiff()),
+    "Newton(; jacobian = AutoFiniteDiff())" => GS.Newton(; jacobian = AutoFiniteDiff()),
+    "Fallback(Anderson(4), Newton())" => GS.Fallback(GS.Anderson(4), GS.Newton()),
+    "LeftPreconditioned(Picard(; damping = 0.5), Newton())" =>
+        GS.LeftPreconditioned(GS.Picard(; damping = 0.5), GS.Newton())
+]
 
-# the typed method must not intercept a call meant for the untyped hook: passing a method *type*
-# instead of an instance still resolves to the untyped one, as it did before the typed one existed
-@test default_linesearch(TestMethod) isa Backtracking{Float64}
-@test which(default_linesearch, Tuple{Type{TestMethod}}) !==
-      which(default_linesearch, Tuple{Type{Float32}})
+# Agreement with the default solver, `Newton()`. The two solvers with an exact Jacobian stop on the
+# same `f_abstol`, at a few ulp of each other. The other three stop at GeometricSolvers' default
+# `f_reltol = √eps(Float64) ≈ 1.5e-8` relative to the initial residual, so they agree to 1e-8.
+const TOL = Dict("Newton()" => 1e-12, "Newton(; jacobian = AutoForwardDiff())" => 1e-12,
+    "Newton(; jacobian = AutoFiniteDiff())" => 1e-8, "Fallback(Anderson(4), Newton())" =>
+        1e-8,
+    "LeftPreconditioned(Picard(; damping = 0.5), Newton())" => 1e-8)
 
-# ... while the constraint stays wide enough for a real type that is not an `AbstractFloat`: the
-# `ForwardDiff.Dual` a caller differentiating through an integration arrives with has to reach the
-# typed method, which is what `T<:Real` rather than `T<:AbstractFloat` buys
-@test which(default_linesearch, Tuple{Type{Rational{Int}}}) ===
-      which(default_linesearch, Tuple{Type{Float32}})
+const PAIRS = [
+    ("ImplicitEuler, ODE", ImplicitEuler(), odeproblem),
+    ("ImplicitMidpoint, ODE", ImplicitMidpoint(), odeproblem),
+    ("ImplicitMidpoint, PODE", ImplicitMidpoint(), podeproblem),
+    ("ImplicitMidpoint, IODE", ImplicitMidpoint(), iodeproblem),
+    ("CrankNicolson, ODE", CrankNicolson(), odeproblem),
+    ("CrankNicolson, PODE", CrankNicolson(), podeproblem),
+    ("CrankNicolson, IODE", CrankNicolson(), iodeproblem)
+]
 
-# the expansion phase of SimpleSolvers 0.11 is deliberately left off, since every method here
-# solves with `Newton()`, whose direction is already scaled like a Newton step
-@test !default_linesearch().expand
-@test !default_linesearch(Float32).expand
+@testset "The solver-free view" begin
+    for (pname, m, mkprob) in PAIRS, (sname, s) in SOLVERS
 
-# a solve whose residual goes nowhere is bounded per time step rather than spending
-# `max_iterations` on every one of them
-@test default_options(TestMethod(), prob).f_stall_window == DEFAULT_F_STALL_WINDOW
-@test default_options(TestMethod(), prob).min_iterations == 1
-
-# the window has to stay above the count below which SimpleSolvers holds the no-progress
-# proportion to be no evidence of anything: giving up on less than it will report on is incoherent
-@test DEFAULT_F_STALL_WINDOW > F_STALL_REPORT_MINIMUM
-
-# `check_solver_status` is the one place the outcome of a step's solve is acted on. Its default is
-# silent — SimpleSolvers reports a failed solve itself, and saying so again would double every
-# message in a time-stepping loop — so what is asserted here is exactly that: that it says nothing
-# for a converged *and* for a non-converged status, and that it hands the status straight back, so
-# that a call site can chain it and an override can decide on the same value the caller sees.
-# The second argument is passed as `nothing` because the fallback is untyped in it and must stay
-# so; that it can be narrowed to dispatch per method family is a property of Julia, not of this
-# function, and is not what these assertions are for.
-let
-    F!(y, x, params) = y .= x .^ 2 .- 2
-    x = [1.0]
-    s = NewtonSolver(x, similar(x); F = F!, verbosity = 0)
-    state = SolverState(s)
-    st = solve_with_status!(x, s, state)
-
-    @test st isa NonlinearSolverStatus
-    @test isconverged(st)
-
-    # returns its first argument unchanged, and says nothing while doing it
-    @test @test_nowarn(check_solver_status(st, nothing)) === st
-
-    # a non-converged status is *also* silent by default: the report is SimpleSolvers' to make
-    y = [1.0]
-    s2 = NewtonSolver(
-        y, similar(y); F = F!, verbosity = 0, max_iterations = 1, min_iterations = 1)
-    state2 = SolverState(s2)
-    st2 = solve_with_status!(y, s2, state2)
-    @test !isconverged(st2)
-    @test @test_nowarn(check_solver_status(st2, nothing)) === st2
+        int = GeometricIntegrator(mkprob(), m; solver = s)
+        v = withoutsolver(int)
+        @test v isa GeometricIntegrator
+        @test solver(v) === nothing
+        @test typeof(v).parameters[4] === Nothing
+        @test v.problem === int.problem
+        @test v.method === int.method
+        @test v.caches === int.caches
+        @test v.iguess === int.iguess
+    end
+    @test Base.ispublic(GeometricIntegratorsBase, :withoutsolver)
+    @test !Base.isexported(GeometricIntegratorsBase, :withoutsolver)
 end
 
-# The status is the *only* channel a rejected line search has. Up to SimpleSolvers 0.11 a
-# `NonlinearSolver` called `linesearch_warnings` from inside its own iteration, so the rejection
-# was logged whether or not the caller looked; 0.12 removed that call, and the outcome now reaches
-# the caller through the tally the status carries and nowhere else. That is the reason every
-# `integrate_step!` here moved from `solve!` to `solve_with_status!`, so it is what has to be
-# asserted: that what arrives at `check_solver_status` still says the line search was rejected.
-#
-# The question is asked with `count_floor = false`, because `linesearch_failures` alone would be
-# vacuous here — a *converged* solve reaches the merit's round-off floor on its last step, which
-# counts as a failure and would make a bare `> 0` pass on a solve where nothing went wrong. The
-# contrast against the converged solve below is what gives the assertion its content.
-let
-    F!(y, x, params) = y .= x .^ 2 .- 2
+@testset "The typed solver of $pname with $sname" for (pname, m, mkprob) in PAIRS,
+    (sname, s) in SOLVERS
 
-    # the true Jacobian with its sign flipped, so the Newton direction points uphill and the line
-    # search has nothing to accept; `max_iterations` is capped only to keep the test cheap
-    badJ!(J, x, params) = J[1, 1] = -2 * x[1]
+    prob = mkprob()
+    int = GeometricIntegrator(prob, m; solver = s)
+    ST = fieldtype(typeof(int), :solver)
+    @test isconcretetype(ST)
+    @test ST <: GS.NonlinearSolver
+    @test typeof(int).parameters[4] === ST
+    @test fieldnames(typeof(int)) == (:problem, :method, :caches, :solver, :iguess)
 
-    x = [1.0]
-    s = NewtonSolver(x, similar(x); F = F!, DF! = badJ!, verbosity = 0, max_iterations = 8)
-    st = solve_with_status!(x, s, SolverState(s))
+    sol = @test_logs min_level=WARN integrate(int)
+    @test sol.q[end] != sol.q[0]
+    @test maxdiff(sol, integrate(prob, m)) <= TOL[sname]
 
-    @test !isconverged(st)
-    @test dominant_linesearch_outcome(st, false) !== nothing
+    # the step allocates nothing: 2N steps take the bytes of N steps
+    N = 50
+    Δt = timestep(prob)
+    lprob = mkprob(; timespan = (0.0, 2N * Δt), timestep = Δt)
+    lint = GeometricIntegrator(lprob, m; solver = s)
+    lsol = GeometricSolution(lprob)
+    b1 = allocations(integrate!, (lsol, lint, 1, N))
+    b2 = allocations(integrate!, (lsol, lint, 1, 2N))
+    @test abs(b2 - b1) <= 32
+end
 
-    # and it survives the hook the call sites hand it to, still silently
-    @test @test_nowarn(check_solver_status(st, nothing)) === st
+@testset "The status of a step is inferred in $T" for T in (Float64, Float32)
+    for (pname, m, mkprob) in PAIRS
+        prob = mkprob === odeproblem ? odeproblem(T.(HarmonicOscillator.x₀)) :
+               mkprob === podeproblem ?
+               podeproblem(T.(HarmonicOscillator.q₀), T.(HarmonicOscillator.p₀)) :
+               iodeproblem(T.(HarmonicOscillator.q₀), T.(HarmonicOscillator.p₀))
+        int = GeometricIntegrator(prob, m)
+        solstep = solutionstep(int, GeometricSolution(prob)[0])
+        @test Base.return_types(integrate!, (typeof(solstep), typeof(int))) ==
+              [GS.SolverStatus{T}]
+        st = @inferred integrate!(solstep, int)
+        @test st isa GS.SolverStatus{T}
+        @test st.code == GS.SUCCESS
+        @test eltype(current(solstep).q) === T
+    end
+end
 
-    # the same question of a solve whose line search was never rejected
-    y = [1.0]
-    s2 = NewtonSolver(y, similar(y); F = F!, verbosity = 0)
-    st2 = solve_with_status!(y, s2, SolverState(s2))
+@testset "An integrator without a solver returns no status" begin
+    int = GeometricIntegrator(odeproblem(), ExplicitEuler())
+    solstep = solutionstep(int, GeometricSolution(odeproblem())[0])
+    @test integrate!(solstep, int) === nothing
+end
 
-    @test isconverged(st2)
-    @test dominant_linesearch_outcome(st2, false) === nothing
+@testset "The step solve" begin
+    prob = odeproblem()
+    int = GeometricIntegrator(prob, ImplicitMidpoint())
+    solstep = solutionstep(int, GeometricSolution(prob)[0])
+    x = copy(nlsolution(int))
+    st = solve_step!(int, current(solstep), parameters(solstep))
+    @test st isa GS.SolverStatus{Float64}
+    @test st.code == GS.SUCCESS
+    @test nlsolution(int) != x
+
+    # parameters of another type than the problem's are refused by GeometricSolvers
+    wrong = map(v -> 1, parameters(solstep))
+    @test thrown(() -> solve_step!(int, current(solstep), wrong)) isa ArgumentError
+
+    # Float32 in, Float32 out
+    lin32_v(v, t, q, params) = (v .= -q; nothing)
+    prob32 = ODEProblem(lin32_v, (0.0f0, 1.0f0), 0.1f0, Float32[1, 0.5])
+    int32 = GeometricIntegrator(prob32, ImplicitMidpoint())
+    sol32 = integrate(int32)
+    @test eltype(sol32.q[end]) === Float32
+    @test all(isfinite, sol32.q[end])
+    @test sol32.q[end] != sol32.q[0]
+    solstep32 = solutionstep(int32, GeometricSolution(prob32)[0])
+    @test solve_step!(int32, current(solstep32), parameters(solstep32)) isa
+          GS.SolverStatus{Float32}
+
+    @test Base.ispublic(GeometricIntegratorsBase, :solve_step!)
+    @test !Base.isexported(GeometricIntegratorsBase, :solve_step!)
+end
+
+@testset "The defaults" begin
+    for m in (ImplicitEuler(), ImplicitMidpoint(), CrankNicolson())
+        @test default_solver(m) isa GS.Newton
+    end
+    @test default_solver(ExplicitEuler()) === nothing
+    @test solver(GeometricIntegrator(odeproblem(), ExplicitEuler())) === nothing
+
+    for m in (ExplicitEuler(), ImplicitEuler(), ImplicitMidpoint(), CrankNicolson())
+        @test !any(v -> v.f === :default_solver, GeometricBase.interface_violations(m))
+    end
+
+    @test default_options(ImplicitMidpoint(), odeproblem()) ==
+          (min_iterations = 1, f_abstol = 8eps(Float64))
+
+    # `f_abstol` scales with the size of the system, from a floor of 8
+    lin10_v(v, t, q, params) = (v .= -0.5 .* q; nothing)
+    ode10 = ODEProblem(lin10_v, (0.0, 1.0), 0.1, collect(range(0.1, 1.0; length = 10)))
+    opt2 = solver(GeometricIntegrator(odeproblem(), ImplicitMidpoint())).options
+    opt10 = solver(GeometricIntegrator(ode10, ImplicitMidpoint())).options
+    opt32 = solver(GeometricIntegrator(
+        odeproblem(Float32.(HarmonicOscillator.x₀)), ImplicitMidpoint())).options
+    @test opt2 isa GS.Options{Float64}
+    @test opt2.f_abstol == 8eps(Float64)
+    @test opt2.min_iterations == 1
+    @test opt10.f_abstol == 10eps(Float64)
+    @test opt32 isa GS.Options{Float32}
+    @test opt32.f_abstol == 8eps(Float32)
+
+    # a key that GeometricSolvers shares passes unchanged, the others keep their defaults
+    opt = solver(GeometricIntegrator(odeproblem(), ImplicitMidpoint();
+        f_abstol = 0.0, max_iterations = 7, max_stalls = 3)).options
+    @test opt.f_abstol == 0
+    @test opt.max_iterations == 7
+    @test opt.max_stalls == 3
+    @test opt.min_iterations == 1
+    @test opt.f_reltol == sqrt(eps(Float64))
+end
+
+# the messages the constructor refuses with, taken from one call each
+function refusal(f)
+    (e = thrown(f); e isa Exception ? (typeof(e), sprint(showerror, e)) : (nothing, ""))
+end
+
+@testset "Refused solvers" begin
+    prob = odeproblem()
+    for s in (1, GS.SVDFactorization(), GS.Newton, GeometricBase.NoSolver())
+        E, msg = refusal(() -> GeometricIntegrator(prob, ImplicitMidpoint(); solver = s))
+        @test E === ArgumentError
+        @test startswith(msg,
+            "ArgumentError: solver = $(repr(s)) is refused: an integrator takes nothing or a GeometricSolvers.NonlinearMethod")
+    end
+    E, msg = refusal(() -> GeometricIntegrator(prob, ImplicitMidpoint(); solver = nothing))
+    @test E === ArgumentError
+    @test msg ==
+          "ArgumentError: ImplicitMidpoint solves a nonlinear system; solver = nothing is refused"
+    E, msg = refusal(() -> GeometricIntegrator(prob, ExplicitEuler(); solver = GS.Newton()))
+    @test E === ArgumentError
+    @test startswith(msg, "ArgumentError: ExplicitEuler does not support problems of type ")
+
+    # an explicit method takes `nothing`, and ignores options
+    @test solver(GeometricIntegrator(prob, ExplicitEuler(); solver = nothing)) === nothing
+    @test solver(GeometricIntegrator(prob, ExplicitEuler(); f_stall_window = 50)) ===
+          nothing
+end
+
+# each option of SimpleSolvers 0.14 that GeometricSolvers does not share, a value for it, and the
+# token of its replacement that the message names
+const REMOVED = [
+    (:linesearch, nothing, "globalization = Backtracking()"),
+    (:linesearch_max_iterations, 10, "Backtracking(; maxiter)"),
+    (:linear_solver_method, nothing, "linsolve = LUFactorization()"),
+    (:jacobian, nothing, "jacobian = AutoForwardDiff()"),
+    (:regularization_factor, 1e-8, "globalization = LevenbergMarquardt()"),
+    (:f_stall_window, 50, "max_stalls"),
+    (:f_stall_factor, 1.0, "max_stalls"),
+    (:dogleg_radius_initial, 1.0, "globalization = DogLeg(; radius)"),
+    (:dogleg_radius_shrink, 0.5, "no counterpart"),
+    (:dogleg_radius_expand, 2.0, "no counterpart"),
+    (:dogleg_radius_max, 10.0, "no counterpart"),
+    (:verbosity, 0, "no counterpart"),
+    (:warn_iterations, 10, "no counterpart"),
+    (:show_trace, false, "no counterpart"),
+    (:store_trace, false, "no counterpart"),
+    (:extended_trace, false, "no counterpart"),
+    (:show_every, 1, "no counterpart"),
+    (:x_suctol, 0.0, "no counterpart"),
+    (:f_suctol, 0.0, "no counterpart"),
+    (:f_mindec, 0.0, "no counterpart"),
+    (:f_abstol_break, Inf, "no counterpart"),
+    (:allow_f_increases, true, "no counterpart"),
+    (:nan_max_iterations, 10, "no counterpart"),
+    (:nan_factor, 0.5, "no counterpart")
+]
+
+@testset "Refused options" begin
+    prob = odeproblem()
+    @test length(REMOVED) == 24
+    for (k, v, token) in REMOVED
+        E, msg = refusal(() -> GeometricIntegrator(prob, ImplicitMidpoint(); k => v))
+        @test E === ArgumentError
+        @test startswith(msg,
+            "ArgumentError: $(k) is a SimpleSolvers option, removed in GeometricIntegratorsBase 0.8; ")
+        @test occursin(token, msg)
+    end
+    @test thrown(() -> GeometricIntegrator(prob, ImplicitMidpoint(); no_such_option = 1)) isa
+          MethodError
+    for a in (-1.0, NaN, missing)
+        E, msg = refusal(() -> GeometricIntegrator(prob, ImplicitMidpoint(); f_abstol = a))
+        @test E === ArgumentError
+        @test startswith(msg, "ArgumentError: f_abstol = $(a) is refused: ")
+    end
+end
+
+@testset "A failed step ends the run" begin
+    lin_v(v, t, q, params) = (v[1] = -q[1]; nothing)
+    nan_v(v, t, q, params) = (v[1] = t > 0.22 ? NaN : -q[1]; nothing)
+    for m in (ImplicitEuler(), ImplicitMidpoint())
+        nanprob = ODEProblem(nan_v, (0.0, 0.5), 0.1, [1.0])
+        logs, nansol = Test.collect_test_logs(() -> integrate(nanprob, m); min_level = WARN)
+        w = warnings(logs)
+        @test length(w) == 1
+        @test occursin(
+            r"^Nonlinear solver failed at timestep n=3: GeometricSolvers returned NONFINITE after \d+ iterations, with residual norm ",
+            w[1])
+        @test occursin(
+            "The solution is valid up to n=2; later entries were never computed.",
+            w[1])
+        linsol = integrate(ODEProblem(lin_v, (0.0, 0.5), 0.1, [1.0]), m)
+        @test all(n -> nansol.q[n] == linsol.q[n], 0:2)
+        @test linsol.q[2] != linsol.q[0]
+        # the steps from the failure on were never computed
+        @test all(n -> all(iszero, nansol.q[n]), 3:5)
+    end
+
+    # the residual k (q̄ + c Δt x) - x has the Jacobian k c Δt - 1 = 0: c = 1 for implicit Euler,
+    # c = 1/2 for the midpoint rule
+    for (m, k) in ((ImplicitEuler(), 10), (ImplicitMidpoint(), 20))
+        sing_v(v, t, q, params) = (v[1] = k * q[1]; nothing)
+        singprob = ODEProblem(sing_v, (0.0, 0.5), 0.1, [1.0])
+        logs, singsol = Test.collect_test_logs(() -> integrate(singprob, m); min_level = WARN)
+        w = warnings(logs)
+        @test length(w) == 1
+        @test occursin(
+            r"^Nonlinear solver failed at timestep n=1: GeometricSolvers returned SINGULAR after ",
+            w[1])
+        @test occursin("The solution is valid up to n=0;", w[1])
+        @test all(n -> all(iszero, singsol.q[n]), 1:5)
+    end
+end
+
+# the time steps of the warnings of a run that name `code`
+function warned_steps(w, code)
+    [parse(Int, match(r"at timestep n=(\d+)", s)[1])
+     for s in w if occursin("GeometricSolvers returned $(code) at timestep", s)]
+end
+
+@testset "The warnings back off" begin
+    nlprob = nonlinear_pode_odeproblem()
+    int = GeometricIntegrator(nlprob, ImplicitMidpoint();
+        max_iterations = 1, f_abstol = 0.0, f_reltol = 0.0)
+    @test ntime(GeometricSolution(nlprob)) == 10
+    # the back-off counts per run: a second run of the same integrator warns again
+    for run in 1:2
+        logs, sol = Test.collect_test_logs(() -> integrate(int); min_level = WARN)
+        w = warnings(logs)
+        @test length(w) == 4
+        @test warned_steps(w, "MAXITERS") == [1, 2, 4, 8]
+        @test occursin(r"after 1 iterations, with residual norm ", w[1])
+        # the run goes on to the last step
+        @test sol.q[10] != sol.q[9]
+    end
+
+    # one Newton iteration solves the step at t = 0.3, where the field is linear, and no other:
+    # the converging step does not count
+    mix_v(v, t, q, params) = (v[1] = abs(t - 0.3) < 0.05 ? -q[1] : -q[1]^2; nothing)
+    prob = ODEProblem(mix_v, (0.0, 1.0), 0.1, [1.0])
+    logs, _ = Test.collect_test_logs(min_level = WARN) do
+        integrate(prob, ImplicitEuler(); max_iterations = 1)
+    end
+    @test warned_steps(warnings(logs), "MAXITERS") == [1, 2, 5, 9]
+
+    # v = 20 + q² has no root under implicit Euler, so the backtracking line search fails at every
+    # step but the fourth, which stalls; the back-off counts both codes together
+    noroot_v(v, t, q, params) = (v[1] = 20 + q[1]^2; nothing)
+    prob = ODEProblem(noroot_v, (0.0, 1.0), 0.1, [1.0])
+    logs, _ = Test.collect_test_logs(min_level = WARN) do
+        integrate(prob, ImplicitEuler(); solver = GS.Newton(;
+            globalization = GS.Backtracking()))
+    end
+    w = warnings(logs)
+    @test length(w) == 4
+    @test warned_steps(w, "LINESEARCH_FAILED") == [1, 2, 8]
+    @test warned_steps(w, "STALLED") == [4]
+
+    # a converging run is silent
+    @test_logs min_level=WARN integrate(odeproblem(), ImplicitMidpoint())
+end
+
+@testset "The outcome of each code" begin
+    int = GeometricIntegrator(odeproblem(), ImplicitMidpoint())
+    solstep = solutionstep(int, GeometricSolution(odeproblem())[0])
+    st = integrate!(solstep, int)
+    with_code(c) = GS.SolverStatus(c, (getfield(st, k)
+    for k in 2:fieldcount(typeof(st)))...)
+
+    @test (@test_logs step_outcome(st, 5, 0)) == (false, 0)
+    @test (@test_logs step_outcome(nothing, 5, 3)) == (false, 3)
+    for c in (GS.NONFINITE, GS.SINGULAR)
+        @test (@test_logs (:warn,
+            Regex("^Nonlinear solver failed at timestep n=5: GeometricSolvers returned $(c) after ")) step_outcome(
+            with_code(c), 5, 0)) == (true, 0)
+    end
+    for c in (GS.MAXITERS, GS.STALLED, GS.LINESEARCH_FAILED)
+        @test (@test_logs (
+            :warn, Regex("GeometricSolvers returned $(c) at timestep n=5")) step_outcome(
+            with_code(c), 5, 0)) == (false, 1)
+        @test (@test_logs (
+            :warn, Regex("GeometricSolvers returned $(c) at timestep n=6")) step_outcome(
+            with_code(c), 6, 1)) == (false, 2)
+        @test (@test_logs step_outcome(with_code(c), 7, 2)) == (false, 3)
+        @test (@test_logs (
+            :warn, Regex("GeometricSolvers returned $(c) at timestep n=8")) step_outcome(
+            with_code(c), 8, 3)) == (false, 4)
+    end
 end

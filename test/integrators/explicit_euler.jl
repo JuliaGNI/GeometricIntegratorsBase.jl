@@ -42,7 +42,7 @@ end
         @test isodemethod(method)
 
         # explicit methods need neither a solver nor an initial guess
-        @test default_solver(method) isa NoSolver
+        @test default_solver(method) === nothing
         @test default_iguess(method) isa NoInitialGuess
         @test solversize(method, odeproblem()) == 0
     end

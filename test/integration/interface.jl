@@ -4,7 +4,7 @@ using Test
 import GeometricBase
 import GeometricEquations
 import GeometricSolutions
-import SimpleSolvers
+import GeometricSolvers
 import Unicode
 
 # A name this package *owns* while one of its dependencies owns a different function of the same
@@ -88,7 +88,7 @@ end
 # `upstream_modules` seeds those itself, so asserting them would pin the seeding rather than the
 # derivation.
 @test upstream_modules(GeometricIntegratorsBase) ⊇
-      [GeometricBase, GeometricEquations, GeometricSolutions, SimpleSolvers, Unicode]
+      [GeometricBase, GeometricEquations, GeometricSolutions, GeometricSolvers, Unicode]
 
 result = shadowed_generics(GeometricIntegratorsBase)
 
