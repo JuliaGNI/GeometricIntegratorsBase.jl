@@ -219,6 +219,12 @@ end
     @test E === ArgumentError
     @test startswith(msg, "ArgumentError: ExplicitEuler does not support problems of type ")
 
+    # an integrator without a solver whose method has no step for the problem reaches the
+    # generic step, which refuses it rather than calling a solver that is `nothing`
+    E, msg = refusal(() -> integrate(GeometricIntegrator(podeproblem(), ExplicitEuler())))
+    @test E === ArgumentError
+    @test msg == "ArgumentError: ExplicitEuler does not support problems of type PODE."
+
     # an explicit method takes `nothing`, and ignores options
     @test solver(GeometricIntegrator(prob, ExplicitEuler(); solver = nothing)) === nothing
     @test solver(GeometricIntegrator(prob, ExplicitEuler(); f_stall_window = 50)) ===
