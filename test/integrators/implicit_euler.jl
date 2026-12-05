@@ -7,7 +7,7 @@ using GeometricSolutions: relative_maximum_error
 using GeometricIntegratorsBase: ImplicitEulerCache, CacheType, nlsolution, solversize
 using GeometricIntegratorsBase: default_solver, default_iguess
 using GeometricIntegratorsBase: isexplicit, isimplicit, issymmetric, issymplectic
-using SimpleSolvers: Newton
+using GeometricSolvers: Newton
 include("../helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 

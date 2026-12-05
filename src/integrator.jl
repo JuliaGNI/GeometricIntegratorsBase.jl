@@ -6,32 +6,38 @@ Collects all data structures needed by an integrator:
 
 * `problem`: [`EquationProblem`](@ref) to solve
 * `method`: integration method
-* `cache`: temprary data structures needed by method
-* `solver`: linear or nonlinear solver needed by method
+* `caches`: temporary data structures needed by method
+* `solver`: the `GeometricSolvers.NonlinearSolver` of a method that solves a nonlinear system,
+  or `nothing`
 * `iguess`: initial guess for implicit methods
-* `projection`: optional projection method
 
 Constructors:
 
 ```
-GeometricIntegrator(problem::EquationProblem, method::GeometricMethod; solver = default_solver(method), iguess = default_iguess(method), projection = default_projection(method))
+GeometricIntegrator(problem::EquationProblem, method::GeometricMethod; solver = default_solver(method), initialguess = default_iguess(method), options...)
 ```
 
+`solver` is `nothing` or a `GeometricSolvers.NonlinearMethod`; any other value is refused with an
+`ArgumentError`. A method that solves a nonlinear system refuses `nothing`, and a method that
+solves none refuses a `GeometricSolvers.NonlinearMethod`. The `options` are merged into
+`default_options(method, problem)` and build the solver's `GeometricSolvers.Options`.
+
+The solver is built at construction, typed by the parameters of a step,
+`(sol, params, withoutsolver(int))`. The residual receives the integrator without its solver,
+so the type of the solver does not contain itself.
 """
 struct GeometricIntegrator{
     MT <: GeometricMethod,
     PT <: AbstractProblem,
     CT <: CacheDict{PT, MT},
-    ST <: Union{<:AbstractSolver, NoSolver},
-    IT <: Union{InitialGuess, Extrapolation},
-    SST <: AbstractSolverState
+    ST <: Union{Nothing, GeometricSolvers.NonlinearSolver},
+    IT <: Union{InitialGuess, Extrapolation}
 } <: AbstractIntegrator
     problem::PT
     method::MT
     caches::CT
     solver::ST
     iguess::IT
-    solverstate::SST
 end
 
 function GeometricIntegrator(
@@ -43,9 +49,28 @@ function GeometricIntegrator(
         caches = CacheDict(problem, method),
         options...
 )
-    solver = initsolver(solvermethod, method, caches; merge(default_options(method, problem), options)...)
-    GeometricIntegrator(problem, method, caches, solver, iguess, SolverState(solver))
+    view = GeometricIntegrator(problem, method, caches, nothing, iguess)
+    p = step_parameters(solvermethod, view)
+    solver = initsolver(solvermethod, method, caches, p;
+        merge(default_options(method, problem), options)...)
+    GeometricIntegrator(problem, method, caches, solver, iguess)
 end
+
+# The prototype of the parameters of a step, `(sol, params, withoutsolver(int))`, of exactly the
+# types that `integrate!` passes at each step. Only a GeometricSolvers solver is typed by it, so
+# for any other `solvermethod` no solution step is built.
+function step_parameters(::GeometricSolvers.NonlinearMethod, view::GeometricIntegrator)
+    solstep = step_solution(problem(view))
+    return (current(solstep), parameters(solstep), view)
+end
+
+step_parameters(solvermethod, ::GeometricIntegrator) = nothing
+
+# The solution step whose state a step of an integrator on `problem` receives. A sub-integrator on
+# a `SubstepProblem` steps the solution of its parent problem, and GeometricEquations defines no
+# `initialstate` for a `SubstepProblem`.
+step_solution(problem::GeometricProblem) = SolutionStep(problem)
+step_solution(problem::SubstepProblem) = SolutionStep(parent(problem))
 
 function GeometricIntegrator(
         problem::AbstractProblem,
@@ -66,7 +91,6 @@ caches(int::GeometricIntegrator) = int.caches
 solver(int::GeometricIntegrator) = int.solver
 iguess(int::GeometricIntegrator) = int.iguess
 initialguess(int::GeometricIntegrator) = int.iguess
-solverstate(int::GeometricIntegrator) = int.solverstate
 
 cache(int::GeometricIntegrator, DT) = caches(int)[DT]
 cache(int::GeometricIntegrator) = cache(int, datatype(problem(int)))
@@ -101,24 +125,31 @@ end
 
 """
 Performs one integration step of an integrator.
+
+The generic step of an integrator with a solver calls `solve_step!`, then
+`update!(sol, params, nlsolution(int), int)`, and returns the status of the solve. A method
+that defines its own `integrate_step!` and solves returns the `GeometricSolvers.SolverStatus`
+of `solve_step!`: `integrate!` reads any other return value as no status, so a failed solve
+would then go unreported.
 """
 function integrate_step! end
 
-# A method that implements no `integrate_step!` for the problem at hand does not support it.
-# Without this fallback the rejection surfaces as whatever exception the first unimplemented
-# piece of the machinery happens to raise — a `MethodError` from deep inside the time stepping
-# loop, or, where a method's `initial_guess!` is not constrained to the problem types it
-# implements, a `FieldError` from the cache — none of which say what is wrong. Methods that do
-# use a nonlinear solver are caught earlier, by the same check in `initsolver`, so the wording
-# here is that of `src/solvers.jl` verbatim: the rejection reads the same for every method,
-# whether or not it solves.
-#
-# Every `integrate_step!` of an actual method is more specific than this, so nothing that is
-# implemented is intercepted.
+# The generic step. An integrator with a solver solves and updates. An integrator without one
+# implements no `integrate_step!` for the problem at hand, and so does not support it. Without
+# this rejection the failure surfaces as whatever exception the first unimplemented piece of the
+# machinery happens to raise — a `MethodError` from deep inside the time stepping loop, or, where
+# a method's `initial_guess!` is not constrained to the problem types it implements, a
+# `FieldError` from the cache — none of which say what is wrong. Methods that do use a nonlinear
+# solver are caught earlier, by the same check in `initsolver`, so the wording here is that of
+# `src/solvers.jl` verbatim: the rejection reads the same for every method, whether or not it
+# solves.
 function integrate_step!(sol, history, params, int::GeometricIntegrator)
-    throw(ArgumentError(string(
+    solver(int) === nothing && throw(ArgumentError(string(
         nameof(typeof(method(int))), " does not support problems of type ",
         nameof(typeof(equation(problem(int)))), ".")))
+    status = solve_step!(int, sol, params)
+    update!(sol, params, nlsolution(int), int)
+    return status
 end
 
 """

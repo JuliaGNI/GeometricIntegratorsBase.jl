@@ -40,7 +40,7 @@ function solversize(::ImplicitEuler, problem::ProblemODE)
     length(vec(initial_conditions(problem).q))
 end
 
-default_solver(::ImplicitEuler) = Newton()
+default_solver(::ImplicitEuler) = GeometricSolvers.Newton()
 default_iguess(::ImplicitEuler) = HermiteExtrapolation()
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{<:ImplicitEuler})
@@ -100,15 +100,4 @@ function update!(sol, params, x::AbstractVector{DT}, int::GeometricIntegrator{<:
 
     # compute final update
     sol.q .+= timestep(int) .* cache(int, DT).v
-end
-
-function integrate_step!(sol, history, params, int::GeometricIntegrator{
-        <:ImplicitEuler, <:ProblemODE})
-    # call nonlinear solver and act on the outcome it reports
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
-
-    # compute final update
-    update!(sol, params, nlsolution(int), int)
 end

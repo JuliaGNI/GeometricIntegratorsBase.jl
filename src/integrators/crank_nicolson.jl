@@ -209,7 +209,7 @@ function solversize(::CrankNicolson, problem::ProblemPODE)
     length(vec(initial_conditions(problem).q)) + length(vec(initial_conditions(problem).p))
 end
 
-default_solver(::CrankNicolson) = Newton()
+default_solver(::CrankNicolson) = GeometricSolvers.Newton()
 default_iguess(::CrankNicolson) = HermiteExtrapolation()
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
@@ -285,12 +285,12 @@ function integrate_step!(sol, history, params, int::GeometricIntegrator{
     equations(int).v(cache(int).v̄, sol.t - timestep(int), sol.q, params)
 
     # call nonlinear solver
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
+    status = solve_step!(int, sol, params)
 
     # compute final update
     update!(sol, params, nlsolution(int), int)
+
+    return status
 end
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
@@ -395,12 +395,12 @@ function integrate_step!(sol, history, params, int::GeometricIntegrator{
     equations(int).f(cache(int).f̄, sol.t - timestep(int), sol.q, sol.p, params)
 
     # call nonlinear solver
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
+    status = solve_step!(int, sol, params)
 
     # compute final update
     update!(sol, params, nlsolution(int), int)
+
+    return status
 end
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
@@ -502,17 +502,4 @@ function update!(sol, params, x::AbstractVector{DT},
     # compute final update
     sol.q .+= (timestep(int) / 2) .* (cache(int, DT).v̄ .+ cache(int, DT).v)
     sol.p .+= (timestep(int) / 2) .* (cache(int, DT).f̄ .+ cache(int, DT).f)
-end
-
-function integrate_step!(sol, history, params, int::GeometricIntegrator{
-        <:CrankNicolson, <:ProblemIODE})
-    # call nonlinear solver
-    # in contrast to the explicit case, nothing is precomputed at the beginning of the time
-    # step: the velocity there is determined implicitly and is part of the solver solution
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
-
-    # compute final update
-    update!(sol, params, nlsolution(int), int)
 end

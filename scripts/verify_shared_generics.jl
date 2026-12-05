@@ -1,6 +1,6 @@
-# Verifies the claims the 0.6.7 CHANGELOG entry makes about the interface generics: that the
-# eleven names this package defines methods on *are* the upstream generics rather than private
-# functions of the same name, that none of the eleven imports is stale, and that
+# Verifies the interface generics that this package extends: that the eight names this package
+# defines methods on *are* the upstream generics rather than private functions of the same name,
+# that none of the eight imports is stale, and that
 # `GeometricBase.reference` gains exactly one method from this package.
 #
 #     julia --startup-file=no scripts/verify_shared_generics.jl
@@ -15,16 +15,15 @@ using Pkg
 
 Pkg.activate(; temp = true)
 Pkg.develop(; path = dirname(@__DIR__))
-# The three upstreams are added explicitly and not left to resolve transitively: only a direct
+# The two upstreams are added explicitly and not left to resolve transitively: only a direct
 # dependency of the active project can be reached with `using`, and reading a generic off
 # `GeometricBase` is the entire point of the script.
-Pkg.add(["GeometricIntegrators", "GeometricBase", "GeometricEquations", "SimpleSolvers"])
+Pkg.add(["GeometricIntegrators", "GeometricBase", "GeometricEquations"])
 
 using GeometricBase
 using GeometricEquations
 using GeometricIntegrators
 using GeometricIntegratorsBase
-using SimpleSolvers
 
 const GIB = GeometricIntegratorsBase
 
@@ -35,10 +34,7 @@ const SHARED = [(:isexplicit, GeometricBase),
     (:isenergypreserving, GeometricBase),
     (:isstifflyaccurate, GeometricBase),
     (:reference, GeometricBase),
-    (:problem, GeometricEquations),
-    (:cache, SimpleSolvers),
-    (:initialize!, SimpleSolvers),
-    (:method, SimpleSolvers)]
+    (:problem, GeometricEquations)]
 
 failures = String[]
 
@@ -56,9 +52,7 @@ end
 
 # The absolute counts are reported and not asserted: they move with any release of `RungeKutta` or
 # `GeometricIntegrators` that adds a property, which is not this package's business. What is
-# asserted is the decomposition behind the entry's "47 methods to 48" — this package contributes
-# exactly one method to `GeometricBase.reference`, so striking it leaves the 47 that were already
-# there, which is what the pre-fix state was.
+# asserted is that this package contributes exactly one method to `GeometricBase.reference`.
 reference_methods = methods(GeometricBase.reference)
 reference_ours = count(m -> m.module === GIB, reference_methods)
 

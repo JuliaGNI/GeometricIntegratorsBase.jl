@@ -2,6 +2,7 @@ using GeometricIntegratorsBase
 using Test
 
 import GeometricBase
+import GeometricSolvers
 include("helpers/harmonic_oscillator.jl")
 import .HarmonicOscillator: odeproblem
 
@@ -14,7 +15,7 @@ struct TestMethod <: GeometricMethod end
 @test nullvector(TestMethod()) === nothing
 @test ismissing(tableau(TestMethod()))
 
-@test default_solver(TestMethod()) == NoSolver()
+@test default_solver(TestMethod()) === nothing
 @test default_iguess(TestMethod()) == NoInitialGuess()
 @test default_projection(TestMethod()) == NoProjection()
 @test default_extrapolation(TestMethod()) == MidpointExtrapolation()
@@ -183,6 +184,25 @@ end
     # `nullvector` and `tableau` have no type rule.
     @test isempty(GeometricBase.interface_violations(AnyNullvectorTableauMethod()))
     @test isempty(GeometricBase.interface_violations(TestMethod()))
+end
+
+# A method under no family whose `default_solver` answers `s`
+struct DefaultSolverMethod{S} <: GeometricMethod
+    s::S
+end
+GeometricIntegratorsBase.default_solver(m::DefaultSolverMethod) = m.s
+
+@testset "the solver a method may answer" begin
+    for s in (nothing, GeometricSolvers.Newton(),
+        GeometricSolvers.Fallback(GeometricSolvers.Anderson(4), GeometricSolvers.Newton()))
+        @test isempty(GeometricBase.interface_violations(DefaultSolverMethod(s)))
+    end
+    for s in (1, GeometricSolvers.Newton, GeometricSolvers.SVDFactorization(),
+        GeometricBase.NoSolver())
+        v = GeometricBase.interface_violations(DefaultSolverMethod(s))
+        @test fk(v) == [(:default_solver, :type)]
+        @test only(v).detail == "answers a value of type $(typeof(s))"
+    end
 end
 
 @testset "an extrapolation is an initial guess" begin

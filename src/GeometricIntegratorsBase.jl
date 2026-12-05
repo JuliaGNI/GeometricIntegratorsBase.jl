@@ -5,7 +5,8 @@ using GeometricEquations
 using GeometricSolutions
 using LinearAlgebra
 using OffsetArrays
-using SimpleSolvers
+
+import GeometricSolvers
 
 using Unicode: normalize
 
@@ -19,7 +20,6 @@ import GeometricBase: integrate, integrate!
 import GeometricBase: periodic, verifyrange
 import GeometricBase: AbstractVariable, AbstractScalarVariable, AbstractStateVariable,
                       TimeVariable
-import GeometricBase: NoSolver
 
 # The names below are all defined upstream, and importing them is what makes the definitions
 # further down this package *extensions* of those functions rather than new ones. Without the
@@ -35,15 +35,10 @@ import GeometricBase: isexplicit, isimplicit, issymmetric, issymplectic,
                       isenergypreserving, isstifflyaccurate
 import GeometricBase: reference
 import GeometricEquations: problem
-import SimpleSolvers: NonlinearSolverException, NonlinearSolverMethod
-import SimpleSolvers: cache, initialize!, method
-import SimpleSolvers: solve_with_status!
 
-# The step solve and the exception that a failed step throws are public, not exported: a package
-# that implements `integrate_step!` names them through this package and need not name
-# SimpleSolvers. Both are SimpleSolvers' own objects, and the GeometricSolvers extension adds its
-# method to the same function.
-public solve_with_status!, NonlinearSolverException
+# The solver-free view of an integrator and the step solve are public, not exported: a package
+# that implements `integrate_step!` calls `solve_step!`, and a residual receives the view.
+public withoutsolver, solve_step!
 
 # The problem unions of GeometricEquations also cover the constrained variants, that is
 # `AbstractProblemODE` includes `DAEProblem`, `AbstractProblemPODE` includes `PDAEProblem` and
@@ -59,7 +54,6 @@ const ProblemPODE{DT, TT} = Union{PODEProblem{DT, TT}, HODEProblem{DT, TT}}
 
 export update!, reset!
 export State
-export NoSolver
 
 export InitialGuess, NoInitialGuess
 export initialguess!
@@ -101,15 +95,12 @@ export cache, nlsolution
 
 include("cache.jl")
 
-export check_solver_status
-
-include("solvers.jl")
-
 export GeometricIntegrator
 export integrate, integrate!, integrate_step!
 
 include("integrate.jl")
 include("integrator.jl")
+include("solvers.jl")
 
 export NoProjection, projection
 

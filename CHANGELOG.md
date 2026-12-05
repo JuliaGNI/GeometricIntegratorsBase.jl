@@ -7,6 +7,86 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased] — targeting 0.8.0
+
+### Breaking Changes
+
+* GeometricSolvers is the only nonlinear solver. It is a dependency, and SimpleSolvers is no
+  longer one; the package extension `GeometricIntegratorsBaseGeometricSolversExt` is removed. The
+  `default_solver` of `ImplicitEuler`, `ImplicitMidpoint` and `CrankNicolson` is
+  `GeometricSolvers.Newton()`, and the default of every other method is `nothing`. The `solver` of
+  `GeometricIntegrator` is `nothing` or a `GeometricSolvers.NonlinearMethod`; any other value,
+  such as a SimpleSolvers method, a linear method, a type or `GeometricBase.NoSolver()`, raises an
+  `ArgumentError`. A method that solves a nonlinear system refuses `nothing`, and a method that
+  solves none refuses a GeometricSolvers method. The contract of `GeometricMethod` accepts
+  `nothing` or a `GeometricSolvers.NonlinearMethod` from `default_solver`. A `BigFloat` problem,
+  which SimpleSolvers' `Newton()` integrated, fails with the default solver of these three methods
+  in the Jacobian of GeometricSolvers 0.1.4 (`KNOWN_ISSUES.md` K16).
+* `GeometricIntegrator` has the five type parameters `MT, PT, CT, ST, IT` and the fields
+  `problem, method, caches, solver, iguess`. The field `solverstate` and its type parameter are
+  removed. `ST` is `Nothing` or the concrete type of the `GeometricSolvers.NonlinearSolver`, which
+  is built when the integrator is built, typed by the parameters of a step.
+* A failed step is a status, not an exception. `integrate!(solstep, int)` returns the
+  `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without a solver. A
+  step with the status `NONFINITE` or `SINGULAR` returns it before the copy of the internal
+  variables, the wrapping of periodic variables and the update of the vector fields, so the state
+  of a failed step never reaches `enforce_periodicity!`. The loop of `integrate!` ends the run on
+  these two, with one warning that names the time step and says that the solution is valid up to
+  the step before and that the entries from this step on were not updated by this run; it warns on
+  `MAXITERS`, `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes
+  on.
+  `NonlinearSolverException`, `check_solver_status`, `solve_with_status!` and the extension's
+  back-off are removed. The loop of `integrate!` acts on the status of every step, where
+  `check_solver_status` returned it unused (`KNOWN_ISSUES.md` K5): the warnings name the time step
+  and back off per run, where the extension's warnings backed off per solver and named no time
+  step.
+* `issolvermethod`, `default_linesearch`, `DEFAULT_F_STALL_WINDOW` and the export of `NoSolver`
+  are removed. `cache`, `method` and `initialize!` are functions of this package, no longer
+  SimpleSolvers' functions.
+* `default_options` gives `min_iterations = 1` and the sized `f_abstol`; `f_stall_window` is no
+  longer one of them. The options build `GeometricSolvers.Options`, and a key that GeometricSolvers
+  shares (`f_abstol`, `f_reltol`, `x_abstol`, `x_reltol`, `min_iterations`, `max_iterations`,
+  `max_stalls`) passes unchanged. Each option of SimpleSolvers 0.14 that GeometricSolvers does not
+  share raises an `ArgumentError` that names its replacement:
+
+  | option | replacement |
+  |:--|:--|
+  | `linesearch` | `solver = Newton(; globalization = Backtracking())` or another globalization |
+  | `linesearch_max_iterations` | the `maxiter` of `Backtracking(; maxiter)` |
+  | `linear_solver_method` | `solver = Newton(; linsolve = LUFactorization())` or another linear method |
+  | `jacobian` | `solver = Newton(; jacobian = AutoForwardDiff())` or another ADTypes back end |
+  | `regularization_factor` | `solver = Newton(; globalization = LevenbergMarquardt())`, the closest counterpart |
+  | `f_stall_window`, `f_stall_factor` | `max_stalls`, the number of consecutive stalled steps after which GeometricSolvers stops |
+  | `dogleg_radius_initial` | `solver = Newton(; globalization = DogLeg(; radius))` |
+  | `dogleg_radius_shrink`, `dogleg_radius_expand`, `dogleg_radius_max`, `verbosity`, `warn_iterations`, `show_trace`, `store_trace`, `extended_trace`, `show_every`, `x_suctol`, `f_suctol`, `f_mindec`, `f_abstol_break`, `allow_f_increases`, `nan_max_iterations`, `nan_factor` | no counterpart in GeometricSolvers |
+
+  A key that neither package has raises the `MethodError` of `GeometricSolvers.Options`. Options
+  are ignored when the solver is `nothing`.
+* `ImplicitEuler` and `ImplicitMidpoint` define no `integrate_step!`; the generic step solves and
+  updates. `CrankNicolson` keeps its ODE and PODE steps, which evaluate the vector field at the
+  old time before the solve.
+
+### New Features
+
+* `withoutsolver(int)` is the integrator `int` with the solver `nothing`, the same
+  `GeometricIntegrator` type with the solver type `Nothing`. The residual of a step receives the
+  parameters `(sol, params, withoutsolver(int))`, so the type of the solver does not contain
+  itself, and every residual that dispatches on `GeometricIntegrator{<:M, <:P}` accepts the view
+  unchanged.
+* `solve_step!(int, sol, params)` solves the nonlinear system of one step with `solver(int)` and
+  returns its `GeometricSolvers.SolverStatus`. The generic `integrate_step!` of an integrator with
+  a solver calls it and then `update!(sol, params, nlsolution(int), int)`, and a method whose step
+  does more calls it in its own `integrate_step!`. Both names are `public` and not exported.
+* The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
+  the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
+
+### Fixes
+
+* `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
+  variables of different types, so a step of a problem whose variables differ in type, such as
+  an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
+
+
 ## 0.7.5
 
 ### New Features
