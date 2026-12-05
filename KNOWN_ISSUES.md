@@ -71,40 +71,16 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **kind:** upstream
 - **found:** 2026-09-02
 
-### K5 · `check_solver_status` acts on nothing — open, by decision
-
-- **location:** —
-- **evidence:**
-
-  0.6.3 routes every step's solve through `solve_with_status!` and hands the status to
-  `check_solver_status`, whose default body returns it and does nothing else. That was the deliberate
-  choice for the release — SimpleSolvers is left as the single reporting voice, so no existing run
-  changes what it prints — but it means the status is *available* rather than *used*, and the
-  interesting thing to do with it is still undone.
-
-  The obvious next step is one level up, in `integrate!`: it already recognises two ways a step can
-  go wrong (a `NonlinearSolverException`, and NaNs in the iterate), warns naming the time step, and
-  returns the trajectory computed so far rather than discarding it. A step whose solve merely failed
-  to converge is a third, is now detectable for the first time, and currently produces a trajectory
-  that continues past the point where it stopped being trustworthy with nothing in `sol` to mark it.
-  Doing this is a behaviour change for any run that currently limps along, which is why it was not
-  folded into a compat bump.
-- **kind:** defect
-- **found:** 2026-08-15; one issue with GeometricIntegrators `K1`
-
 ### K6 · A repeating non-convergence is reported on 1, 2, 4, 8, … — open
 
-- **location:** —
+- **location:** `src/integrate.jl`
 - **evidence:**
 
-  SimpleSolvers 0.12 replaced the `maxlog` caps on its solver report with a back-off, so a diagnosis
-  that repeats is reported on its 1st, 2nd, 4th, 8th … occurrence. In a time-stepping loop that is
-  the right shape — the alternative is one message per step — but it means occurrence 10 of a
-  failing solve is silent, and nothing in this package compensates. The GeometricSolvers extension
-  counts the steps whose code warns, in the internal field `failures` of its solver, but no
-  function returns that count. A caller who wants
-  "how many of my 10 000 steps did not converge" cannot get it from the log, and `check_solver_status`
-  is where a tally would go.
+  The loop of `integrate!` warns on a step whose solve returns `MAXITERS`, `STALLED` or
+  `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run. In a time-stepping loop that is
+  the right shape — the alternative is one message per step — but it means failure 10 of a run is
+  silent. The loop counts the failures in a local variable, and no function returns that count. A
+  caller who wants "how many of my 10 000 steps did not converge" cannot get it from the log.
 - **kind:** defect
 - **found:** 2026-08-15
 
@@ -125,10 +101,11 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **location:** —
 - **evidence:**
 
-  Repositories that bounded a non-converging solve by lowering `max_iterations` no longer need to.
-  Since 0.6.0, `f_stall_window` bounds such a solve without also bounding one that is making
-  progress, which is what a low `max_iterations` could not distinguish. Worth revisiting in
-  GeometricIntegrators, GeometricProblems and ChargedParticleDynamics.
+  Repositories that bounded a non-converging solve by lowering `max_iterations` may no longer need
+  to. GeometricSolvers stops a solve after `max_stalls` consecutive stalled steps (2 by default),
+  which bounds a stalled solve without also bounding one that is making progress, and its default
+  `max_iterations` is 100. Worth revisiting in GeometricIntegrators, GeometricProblems and
+  ChargedParticleDynamics.
 - **kind:** not verified
 - **found:** 2026-08-15
 
