@@ -27,10 +27,14 @@ so that a compat-only bump can be told apart from an interface change.
   removed. `ST` is `Nothing` or the concrete type of the `GeometricSolvers.NonlinearSolver`, which
   is built when the integrator is built, typed by the parameters of a step.
 * A failed step is a status, not an exception. `integrate!(solstep, int)` returns the
-  `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without a solver.
-  The loop of `integrate!` ends the run on `NONFINITE` or `SINGULAR`, with one warning that names
-  the time step and says that the solution is valid up to the step before; it warns on `MAXITERS`,
-  `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes on.
+  `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without a solver. A
+  step with the status `NONFINITE` or `SINGULAR` returns it before the copy of the internal
+  variables, the wrapping of periodic variables and the update of the vector fields, so a state
+  with an `Inf` never reaches `enforce_periodicity!`. The loop of `integrate!` ends the run on
+  these two, with one warning that names the time step and says that the solution is valid up to
+  the step before and that the entries from this step on were not updated by this run; it warns on
+  `MAXITERS`, `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes
+  on.
   `NonlinearSolverException`, `check_solver_status`, `solve_with_status!` and the extension's
   back-off are removed. The loop of `integrate!` acts on the status of every step, where
   `check_solver_status` returned it unused (`KNOWN_ISSUES.md` K5): the warnings name the time step

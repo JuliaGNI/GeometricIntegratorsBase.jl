@@ -164,7 +164,9 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   integrate(int)   # UndefRefError: access to undefined reference
   ```
 
-  The fix belongs in GeometricSolvers.
+  A finite-difference Jacobian avoids it: with `import FiniteDiff`, the three methods integrate the
+  reproducer with `solver = GeometricSolvers.Newton(; jacobian = AutoFiniteDiff())`. The fix
+  belongs in GeometricSolvers.
 - **kind:** upstream
 - **found:** 2026-12-05
 
@@ -175,8 +177,8 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 
   The script adds the registered GeometricIntegrators (`Pkg.add(["GeometricIntegrators", …])`)
   and loads it beside this package. Every registered version calls `solve_with_status!` or
-  `check_solver_status`, which 0.8 removes: each of the cached versions 0.18.5–0.20.0 in
-  `~/.julia/packages/GeometricIntegrators/` names one of them in 24 files of `src/`. The script
+  `check_solver_status`, which 0.8 removes: each of the checked versions 0.18.5–0.20.0
+  of GeometricIntegrators names one of them in 24 files of `src/`. The script
   therefore runs against this package only once GeometricIntegrators is ported to 0.8.
 - **kind:** not verified
 - **found:** 2026-12-05; a limit of the plan's decision that 0.8 keeps no transitional path

@@ -12,14 +12,17 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     # compute initial guess
     initial_guess!(current(solstep), history(solstep), parameters(solstep), int)
 
-    # integrate one initial condition for one time step
-    status = integrate_step!(current(solstep), history(solstep), parameters(solstep), int)
+    # integrate one initial condition for one time step; an integrator without a solver returns
+    # no status
+    result = integrate_step!(current(solstep), history(solstep), parameters(solstep), int)
+    status = result isa GeometricSolvers.SolverStatus ? result : nothing
+
+    # a step that ends the run is not post-processed: its state may hold an `Inf`, on which
+    # `enforce_periodicity!` does not terminate
+    isfatal(status) && return status
 
     # copy internal variables from cache to solution step
     copy_internal_variables!(solstep, cache(int))
-
-    # copy solver status to solution step
-    # solver_status!(solver(int), solstep.internal[:solver])
 
     # take care of periodic solutions
     enforce_periodicity!(solstep)
@@ -27,8 +30,14 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     # update vector field for initial guess
     compute_vectorfields!(current(solstep), problem(int))
 
-    # the status of the step; an integrator without a solver has none
-    return status isa GeometricSolvers.SolverStatus ? status : nothing
+    return status
+end
+
+# A `NONFINITE` or `SINGULAR` status ends the run.
+isfatal(::Nothing) = false
+
+function isfatal(status::GeometricSolvers.SolverStatus)
+    status.code == GeometricSolvers.NONFINITE || status.code == GeometricSolvers.SINGULAR
 end
 
 # `step_outcome(status, n, failures)` is what the time-stepping loop does with the `status` of step
@@ -37,19 +46,21 @@ end
 #
 # A `NONFINITE` or `SINGULAR` status ends the run with one warning, before the step is copied into
 # the solution. The warning says where the valid data ends, because nothing in the solution marks
-# it: the entries from `n` on are the zeros `Solution` allocated, which for most problems is
-# indistinguishable from computed data. A `MAXITERS`, `STALLED` or `LINESEARCH_FAILED` status
-# counts as a failure and warns at the failures 1, 2, 4, 8, … of the run, and the run goes on. A
-# `SUCCESS` and the `nothing` of an integrator without a solver change nothing.
+# it: the entries from `n` on hold what the solution held before the run, the zeros `Solution`
+# allocated or the data of an earlier run, which is indistinguishable from computed data. A
+# `MAXITERS`, `STALLED` or `LINESEARCH_FAILED` status counts as a failure and warns at the
+# failures 1, 2, 4, 8, … of the run, and the run goes on. A `SUCCESS` and the `nothing` of an
+# integrator without a solver change nothing.
 step_outcome(::Nothing, n, failures) = (false, failures)
 
 function step_outcome(status::GeometricSolvers.SolverStatus, n, failures)
     code = status.code
     code == GeometricSolvers.SUCCESS && return (false, failures)
-    if code == GeometricSolvers.NONFINITE || code == GeometricSolvers.SINGULAR
+    if isfatal(status)
         @warn "Nonlinear solver failed at timestep n=$(n): GeometricSolvers returned $(code) " *
               "after $(status.iterations) iterations, with residual norm $(status.fnorm). " *
-              "The solution is valid up to n=$(n-1); later entries were never computed."
+              "The solution is valid up to n=$(n-1); " *
+              "entries from n=$(n) on were not updated by this run."
         return (true, failures)
     end
     failures += 1

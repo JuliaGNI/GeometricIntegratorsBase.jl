@@ -294,7 +294,7 @@ end
             r"^Nonlinear solver failed at timestep n=3: GeometricSolvers returned NONFINITE after \d+ iterations, with residual norm ",
             w[1])
         @test occursin(
-            "The solution is valid up to n=2; later entries were never computed.",
+            "The solution is valid up to n=2; entries from n=3 on were not updated by this run.",
             w[1])
         linsol = integrate(ODEProblem(lin_v, (0.0, 0.5), 0.1, [1.0]), m)
         @test all(n -> nansol.q[n] == linsol.q[n], 0:2)
@@ -316,6 +316,21 @@ end
             w[1])
         @test occursin("The solution is valid up to n=0;", w[1])
         @test all(n -> all(iszero, singsol.q[n]), 1:5)
+    end
+
+    # a failed step is not post-processed: `enforce_periodicity!` would never move the `Inf` of
+    # the failed state into the period
+    inf_v(v, t, q, params) = (v[1] = q[1] > 0.35 ? Inf : 1.0; nothing)
+    for m in (ImplicitEuler(), CrankNicolson())
+        infprob = ODEProblem(inf_v, (0.0, 1.0), 0.1, [0.0]; periodicity = ([0.0], [2π]))
+        logs, infsol = Test.collect_test_logs(() -> integrate(infprob, m); min_level = WARN)
+        w = warnings(logs)
+        @test length(w) == 1
+        @test occursin(
+            r"^Nonlinear solver failed at timestep n=4: GeometricSolvers returned NONFINITE after ",
+            w[1])
+        @test all(n -> isapprox(infsol.q[n][1], n / 10; rtol = 8eps()), 1:3)
+        @test all(n -> all(iszero, infsol.q[n]), 4:10)
     end
 end
 
