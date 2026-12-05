@@ -87,7 +87,7 @@ so that a compat-only bump can be told apart from an interface change.
   an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
 
 
-## [Unreleased] — targeting 0.7.5
+## 0.7.5
 
 ### New Features
 
