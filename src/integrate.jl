@@ -6,7 +6,9 @@
 Parts of one integration step that are common to most if not all typical integrators.
 
 Returns the `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without
-a solver.
+a solver. A step whose status is `NONFINITE` or `SINGULAR` returns before
+`copy_internal_variables!`, `enforce_periodicity!` and `compute_vectorfields!`, so its state is
+not post-processed.
 """
 function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     # compute initial guess
