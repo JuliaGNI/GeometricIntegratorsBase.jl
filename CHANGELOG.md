@@ -29,8 +29,8 @@ so that a compat-only bump can be told apart from an interface change.
 * A failed step is a status, not an exception. `integrate!(solstep, int)` returns the
   `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without a solver. A
   step with the status `NONFINITE` or `SINGULAR` returns it before the copy of the internal
-  variables, the wrapping of periodic variables and the update of the vector fields, so a state
-  with an `Inf` never reaches `enforce_periodicity!`. The loop of `integrate!` ends the run on
+  variables, the wrapping of periodic variables and the update of the vector fields, so the state
+  of a failed step never reaches `enforce_periodicity!`. The loop of `integrate!` ends the run on
   these two, with one warning that names the time step and says that the solution is valid up to
   the step before and that the entries from this step on were not updated by this run; it warns on
   `MAXITERS`, `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes

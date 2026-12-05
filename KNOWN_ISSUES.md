@@ -195,3 +195,31 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   `integrate(integrator)`, and their status is inferred.
 - **kind:** found late
 - **found:** 2026-12-05
+
+### K19 · The periodic wrap of `enforce_periodicity!` never ends on an `Inf` and takes one pass per period — open
+
+- **location:** `src/solutionstep.jl:437`
+- **evidence:**
+
+  `_enforce_periodicity!` moves a periodic component into its range by adding or subtracting the
+  period `Δs` once per pass of a `while` loop (`src/solutionstep.jl:437` and `:445`). On `±Inf`
+  the loop never ends, because `Inf - Δs == Inf`. On a large finite value it takes about `|v|/Δs`
+  passes, and each pass also shifts every history entry, so the rounding error grows with the
+  number of passes. `integrate!(solstep, int)` returns a `NONFINITE` or `SINGULAR` step before
+  `enforce_periodicity!`, so a failed solver step does not reach the loop; a method without a
+  solver still does. With `ExplicitEuler()` on the period `[0, 2π]`:
+
+  ```julia
+  v(v, t, q, params) = (v[1] = Inf; nothing)
+  prob = ODEProblem(v, (0.0, 0.2), 0.1, [0.0]; periodicity = ([0.0], [2π]))
+  integrate(prob, ExplicitEuler())   # does not return; killed after 40 s in the loop at :445
+  ```
+
+  A first step that moves `q` from 0 to `X` takes 0.39 ms at `X = 1e6`, 2.0 ms at `1e7` and 19 ms
+  at `1e8`, and the wrapped value differs from `mod(X, 2π)` by 1.4e-6, 1.5e-4 and 3.2e-3. The
+  release 0.7.5 has the same loop (`src/solutionstep.jl:431` and `:439` there). The fix, in a pull
+  request of its own: a shift by `fld` of the distance to the range in one step, with an
+  `isfinite` guard that leaves a non-finite component unchanged. That shift changes the rounding
+  of every periodic wrap, so it is not part of the change that found the loop.
+- **kind:** defect
+- **found:** 2026-12-05, in the review of PR #72
