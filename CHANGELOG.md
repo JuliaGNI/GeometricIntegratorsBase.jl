@@ -30,8 +30,8 @@ so that a compat-only bump can be told apart from an interface change.
   the time step and says that the solution is valid up to the step before; it warns on `MAXITERS`,
   `STALLED` and `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run, and goes on.
   `NonlinearSolverException`, `check_solver_status`, `solve_with_status!` and the extension's
-  back-off are removed. A step whose solve does not converge is no longer passed on in silence
-  (`KNOWN_ISSUES.md` K5).
+  back-off are removed. A run whose solves do not converge now warns, where the status of a
+  non-converged step was passed on in silence (`KNOWN_ISSUES.md` K5).
 * `issolvermethod`, `default_linesearch`, `DEFAULT_F_STALL_WINDOW` and the export of `NoSolver`
   are removed. `cache`, `method` and `initialize!` are functions of this package, no longer
   SimpleSolvers' functions.
@@ -71,6 +71,12 @@ so that a compat-only bump can be told apart from an interface change.
   does more calls it in its own `integrate_step!`. Both names are `public` and not exported.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
+
+### Fixes
+
+* `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
+  variables of different types, so a step of a problem whose variables differ in type, such as
+  an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
 
 
 ## [Unreleased] — targeting 0.7.5
