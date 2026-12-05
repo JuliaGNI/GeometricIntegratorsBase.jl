@@ -52,9 +52,7 @@ end
 
 # The absolute counts are reported and not asserted: they move with any release of `RungeKutta` or
 # `GeometricIntegrators` that adds a property, which is not this package's business. What is
-# asserted is the decomposition behind the entry's "47 methods to 48" — this package contributes
-# exactly one method to `GeometricBase.reference`, so striking it leaves the 47 that were already
-# there, which is what the pre-fix state was.
+# asserted is that this package contributes exactly one method to `GeometricBase.reference`.
 reference_methods = methods(GeometricBase.reference)
 reference_ours = count(m -> m.module === GIB, reference_methods)
 

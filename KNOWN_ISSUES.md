@@ -101,8 +101,8 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **location:** —
 - **evidence:**
 
-  Repositories that bounded a non-converging solve by lowering `max_iterations` may no longer need
-  to. GeometricSolvers stops a solve after `max_stalls` consecutive stalled steps (2 by default),
+  Repositories that bound a non-converging solve with a low `max_iterations` may not need that
+  bound. GeometricSolvers stops a solve after `max_stalls` consecutive stalled steps (2 by default),
   which bounds a stalled solve without also bounding one that is making progress, and its default
   `max_iterations` is 100. Worth revisiting in GeometricIntegrators, GeometricProblems and
   ChargedParticleDynamics.
