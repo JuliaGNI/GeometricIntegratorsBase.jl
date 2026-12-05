@@ -188,7 +188,7 @@ function solversize(::ImplicitMidpoint, problem::ProblemPODE)
     length(vec(initial_conditions(problem).q)) + length(vec(initial_conditions(problem).p))
 end
 
-default_solver(::ImplicitMidpoint) = Newton()
+default_solver(::ImplicitMidpoint) = GeometricSolvers.Newton()
 default_iguess(::ImplicitMidpoint) = HermiteExtrapolation()
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
@@ -243,17 +243,6 @@ function update!(sol, params, x::AbstractVector{DT},
 
     # compute final update
     sol.q .+= timestep(int) .* cache(int, DT).v
-end
-
-function integrate_step!(sol, history, params, int::GeometricIntegrator{
-        <:ImplicitMidpoint, <:ProblemODE})
-    # call nonlinear solver
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
-
-    # compute final update
-    update!(sol, params, nlsolution(int), int)
 end
 
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
@@ -339,17 +328,6 @@ function update!(sol, params, x::AbstractVector{DT},
     sol.p .+= timestep(int) .* cache(int, DT).f
 end
 
-function integrate_step!(sol, history, params, int::GeometricIntegrator{
-        <:ImplicitMidpoint, <:ProblemPODE})
-    # call nonlinear solver
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
-
-    # compute final update
-    update!(sol, params, nlsolution(int), int)
-end
-
 function initial_guess!(sol, history, params, int::GeometricIntegrator{
         <:ImplicitMidpoint, <:ProblemIODE})
     # temporary solution, extrapolated to the midpoint of the time step
@@ -420,15 +398,4 @@ function update!(sol, params, x::AbstractVector{DT},
     # compute final update
     sol.q .+= timestep(int) .* cache(int, DT).v
     sol.p .+= timestep(int) .* cache(int, DT).f
-end
-
-function integrate_step!(sol, history, params, int::GeometricIntegrator{
-        <:ImplicitMidpoint, <:ProblemIODE})
-    # call nonlinear solver
-    solverstatus = solve_with_status!(nlsolution(int), solver(int), solverstate(int), (
-        sol, params, int))
-    check_solver_status(solverstatus, int)
-
-    # compute final update
-    update!(sol, params, nlsolution(int), int)
 end

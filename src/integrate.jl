@@ -3,14 +3,17 @@
 #*****************************************************************************#
 
 """
-Parts of one integration step that are common to most if not all typical integrators
+Parts of one integration step that are common to most if not all typical integrators.
+
+Returns the `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without
+a solver.
 """
 function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     # compute initial guess
     initial_guess!(current(solstep), history(solstep), parameters(solstep), int)
 
     # integrate one initial condition for one time step
-    integrate_step!(current(solstep), history(solstep), parameters(solstep), int)
+    status = integrate_step!(current(solstep), history(solstep), parameters(solstep), int)
 
     # copy internal variables from cache to solution step
     copy_internal_variables!(solstep, cache(int))
@@ -24,43 +27,52 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     # update vector field for initial guess
     compute_vectorfields!(current(solstep), problem(int))
 
-    return solstep
+    # the status of the step; an integrator without a solver has none
+    return status isa GeometricSolvers.SolverStatus ? status : nothing
+end
+
+# `step_outcome(status, n, failures)` is what the time-stepping loop does with the `status` of step
+# `n`, where `failures` counts the steps of the run so far whose solve did not converge. It returns
+# `(stop, failures)`.
+#
+# A `NONFINITE` or `SINGULAR` status ends the run with one warning, before the step is copied into
+# the solution. The warning says where the valid data ends, because nothing in the solution marks
+# it: the entries from `n` on are the zeros `Solution` allocated, which for most problems is
+# indistinguishable from computed data. A `MAXITERS`, `STALLED` or `LINESEARCH_FAILED` status
+# counts as a failure and warns at the failures 1, 2, 4, 8, … of the run, and the run goes on. A
+# `SUCCESS` and the `nothing` of an integrator without a solver change nothing.
+step_outcome(::Nothing, n, failures) = (false, failures)
+
+function step_outcome(status::GeometricSolvers.SolverStatus, n, failures)
+    code = status.code
+    code == GeometricSolvers.SUCCESS && return (false, failures)
+    if code == GeometricSolvers.NONFINITE || code == GeometricSolvers.SINGULAR
+        @warn "Nonlinear solver failed at timestep n=$(n): GeometricSolvers returned $(code) " *
+              "after $(status.iterations) iterations, with residual norm $(status.fnorm). " *
+              "The solution is valid up to n=$(n-1); later entries were never computed."
+        return (true, failures)
+    end
+    failures += 1
+    ispow2(failures) &&
+        @warn "GeometricSolvers returned $(code) at timestep n=$(n) after " *
+              "$(status.iterations) iterations, with residual norm $(status.fnorm) " *
+              "(failure $(failures) of this run); the run goes on."
+    return (false, failures)
 end
 
 function integrate!(sol::GeometricSolution, int::AbstractIntegrator,
         n₁::Int, n₂::Int, solstep, curstate)
+    # the steps of this run whose solve did not converge
+    failures = 0
+
     # loop over time steps
     for n in n₁:n₂
         # reset solution step
         reset!(solstep, timesteps(sol)[n])
 
-        # integrate one step
-        #
-        # A step whose nonlinear solve breaks down throws rather than returning a bad iterate:
-        # since SimpleSolvers 0.11 a non-finite *direction* is rejected outright, where it used to
-        # be handed to a damping that could not shorten it (`Inf * nan_factor` is `Inf`) and so
-        # stalled silently. Left to propagate, that exception would discard the whole trajectory,
-        # because `integrate(problem, method)` allocates the solution internally and the caller
-        # never sees it. So it is treated exactly as the NaN check below treats a bad iterate:
-        # warn, and return what has been computed so far. The `break` happens before the `copy!`,
-        # so `sol` holds valid data up to `n-1`. Only this one exception type is caught — anything
-        # else is a bug and must not be masked. `NonlinearSolverException` is named in the explicit
-        # `import SimpleSolvers:` list rather than picked up from `using`, so the dependency does not
-        # rest on it staying exported, and `e.msg` is reached only after the `isa` has established
-        # that the field is there.
-        #
-        # The warning has to say where the valid data ends, because nothing in `sol` marks it: the
-        # entries from `n` on are the zeros `Solution` allocated, which for most problems is
-        # indistinguishable from computed data. The NaN branch below does not need to say so — it
-        # copies first, so the offending entry carries a NaN a caller can see.
-        try
-            integrate!(solstep, int)
-        catch e
-            e isa NonlinearSolverException || rethrow()
-            @warn "Nonlinear solver failed at timestep n=$(n): $(e.msg). " *
-                  "The solution is valid up to n=$(n-1); later entries were never computed."
-            break
-        end
+        # integrate one step, and end the run before the copy on a step that failed
+        stop, failures = step_outcome(integrate!(solstep, int), n, failures)
+        stop && break
 
         # copy solution from solution step to solution
         copy!(sol, curstate, n)
