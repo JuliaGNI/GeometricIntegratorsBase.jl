@@ -15,6 +15,12 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   than on a pull request, because the pull request resolves the old version and the merge the new one.
   That is what cost the 0.6.5 manual.
 
+  `docs/src/deps/solutions.md` renders the GeometricSolutions docstrings the same way, through
+  `@autodocs Modules = [GeometricSolutions]`, which does not reach a submodule. The
+  `GeometricSolution` docstring of GeometricSolutions 0.7.4 links to its submodule `ReturnCode`,
+  so that release broke the build in the same way; the page renders `GeometricSolutions.ReturnCode`
+  in a `@docs` block of its own.
+
   The fix is not a change of link syntax. `@extref` resolves a link written in *this* manual's own
   prose; it cannot reach inside an upstream docstring that an `@docs` block has rendered here. So
   removing the failure class means dropping those `@docs` blocks and linking out to the dependency's
