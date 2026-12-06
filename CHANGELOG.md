@@ -19,9 +19,11 @@ so that a compat-only bump can be told apart from an interface change.
   such as a SimpleSolvers method, a linear method, a type or `GeometricBase.NoSolver()`, raises an
   `ArgumentError`. A method that solves a nonlinear system refuses `nothing`, and a method that
   solves none refuses a GeometricSolvers method. The contract of `GeometricMethod` accepts
-  `nothing` or a `GeometricSolvers.NonlinearMethod` from `default_solver`. A `BigFloat` problem,
-  which SimpleSolvers' `Newton()` integrated, fails with the default solver of these three methods
-  in the Jacobian of GeometricSolvers 0.1.4 (`KNOWN_ISSUES.md` K16).
+  `nothing` or a `GeometricSolvers.NonlinearMethod` from `default_solver`. The compat bound of
+  GeometricSolvers is 0.1.5, the first release whose default Jacobian takes a `BigFloat` iterate:
+  a `BigFloat` problem, which SimpleSolvers' `Newton()` integrated, integrates with the default
+  solver of these three methods, where GeometricSolvers 0.1.4 threw `UndefRefError` in the
+  Jacobian (`KNOWN_ISSUES.md` K16, removed).
 * `GeometricIntegrator` has the five type parameters `MT, PT, CT, ST, IT` and the fields
   `problem, method, caches, solver, iguess`. The field `solverstate` and its type parameter are
   removed. `ST` is `Nothing` or the concrete type of the `GeometricSolvers.NonlinearSolver`, which

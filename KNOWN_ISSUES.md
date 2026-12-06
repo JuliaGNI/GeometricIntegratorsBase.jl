@@ -145,31 +145,6 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **kind:** defect
 - **found:** 2026-11-09
 
-### K16 · A `BigFloat` problem fails in the Jacobian of GeometricSolvers' default `Newton()` — open
-
-- **location:** `src/solvers.jl:117`
-- **evidence:**
-
-  `BigFloat` is not one of the precisions that the package claims (`Float64`, `Float32`). With
-  GeometricSolvers 0.1.4, the default `Newton()` computes its Jacobian with chunked ForwardDiff,
-  and a step on `BigFloat` duals throws in `GeometricSolvers.jacobian!!` (`src/ad/chunked.jl:115`
-  of GeometricSolvers). `ImplicitEuler`, `ImplicitMidpoint` and `CrankNicolson` all fail so.
-  Reproducer, with the test environment of the package:
-
-  ```julia
-  include("test/helpers/harmonic_oscillator.jl"); using .HarmonicOscillator
-  p = odeproblem(BigFloat.(HarmonicOscillator.x₀); timestep = big(0.1),
-      timespan = (big(0.0), big(1.0)))
-  int = GeometricIntegrator(p, ImplicitMidpoint())   # builds
-  integrate(int)   # UndefRefError: access to undefined reference
-  ```
-
-  A finite-difference Jacobian avoids it: with `import FiniteDiff`, the three methods integrate the
-  reproducer with `solver = GeometricSolvers.Newton(; jacobian = AutoFiniteDiff())`. The fix
-  belongs in GeometricSolvers.
-- **kind:** upstream
-- **found:** 2026-12-05
-
 ### K17 · `scripts/verify_shared_generics.jl` cannot load the registered GeometricIntegrators against 0.8 — open
 
 - **location:** `scripts/verify_shared_generics.jl:21`
