@@ -127,6 +127,32 @@ end
     end
 end
 
+# The oscillator is linear, x′ = A x, so a step of each method has a closed form: implicit Euler
+# maps x to (1 - hA)⁻¹ x, the midpoint rule and Crank–Nicolson map it to
+# (1 - hA/2)⁻¹ (1 + hA/2) x.
+# A step in `Float64` arithmetic misses this by about eps(Float64), far above the bound.
+@testset "A BigFloat problem integrates with the default solver of $(nameof(typeof(m)))" for (
+    m, step) in (
+    (ImplicitEuler(), (A, h) -> inv(one(A) - h * A)),
+    (ImplicitMidpoint(), (A, h) -> inv(one(A) - h * A / 2) * (one(A) + h * A / 2)),
+    (CrankNicolson(), (A, h) -> inv(one(A) - h * A / 2) * (one(A) + h * A / 2)))
+    h = big(0.1)
+    prob = odeproblem(BigFloat.(HarmonicOscillator.x₀); timestep = h,
+        timespan = (big(0.0), big(1.0)))
+    @test default_solver(m) isa GS.Newton
+    sol = @test_logs min_level=WARN integrate(prob, m)
+    @test eltype(sol.q[end]) === BigFloat
+    @test sol.q[end] != sol.q[0]
+
+    k = BigFloat(HarmonicOscillator.k)
+    S = step(BigFloat[0 1; -k 0], h)
+    x = BigFloat.(HarmonicOscillator.x₀)
+    for n in 1:ntime(sol)
+        x = S * x
+        @test maximum(abs.(sol.q[n] .- x)) <= 1000 * eps(BigFloat)
+    end
+end
+
 @testset "An integrator without a solver returns no status" begin
     int = GeometricIntegrator(odeproblem(), ExplicitEuler())
     solstep = solutionstep(int, GeometricSolution(odeproblem())[0])
