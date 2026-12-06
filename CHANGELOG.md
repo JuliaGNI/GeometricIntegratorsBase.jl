@@ -86,6 +86,16 @@ so that a compat-only bump can be told apart from an interface change.
   variables of different types, so a step of a problem whose variables differ in type, such as
   an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
 
+### Documentation
+
+* The manual builds with GeometricSolutions 0.7.4. Its `GeometricSolution` docstring links to
+  `ReturnCode`, a submodule of GeometricSolutions, and the `@autodocs` block of
+  `docs/src/deps/solutions.md` does not recurse into submodules, so the link had no target and
+  `makedocs` stopped with `Cannot resolve @ref` (`:cross_references`). The solutions page renders
+  `GeometricSolutions.ReturnCode` in a `@docs` block of its own. The break came with the
+  registration of GeometricSolutions 0.7.4, not with a commit here: it is an instance of
+  `KNOWN_ISSUES.md` K1, which stays open.
+
 
 ## 0.7.5
 
