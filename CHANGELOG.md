@@ -24,8 +24,8 @@ so that a compat-only bump can be told apart from an interface change.
   a `BigFloat` problem, which SimpleSolvers' `Newton()` integrated, integrates with the default
   solver of these three methods, where GeometricSolvers 0.1.4 threw `UndefRefError` in the
   Jacobian (`KNOWN_ISSUES.md` K16, removed).
-* The compat bound of GeometricSolutions is 0.7.4, and that of GeometricEquations 0.21.8, which
-  GeometricSolutions 0.7.1 requires. Before 0.7.1, the time series of a `BigFloat` problem threw
+* The compat bound of GeometricSolutions is 0.7.4, and that of GeometricEquations 0.21.9, which
+  GeometricSolutions 0.7.4 requires. Before 0.7.1, the time series of a `BigFloat` problem threw
   `TypeError: in Type, in parameter, expected Int64, got a value of type BigInt` when its solution
   was built, because its range has a `BigInt` length; 0.7.1 counts the time steps as an `Int`.
   GeometricSolutions 0.6 is no longer supported.
