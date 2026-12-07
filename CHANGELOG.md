@@ -87,8 +87,8 @@ so that a compat-only bump can be told apart from an interface change.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
 * A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of
-  the solution once, when it returns or when it throws under `on_failure = :error`, and allocates
-  nothing per step for it.
+  the solution once, when it returns or when a failed step or a `NaN` makes it throw under
+  `on_failure = :error`, and allocates nothing per step for it.
   `retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the
   first failed step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`,
   `MAXITERS` → `MaxIters`, `STALLED` → `Stalled`, `LINESEARCH_FAILED` →
@@ -101,9 +101,9 @@ so that a compat-only bump can be told apart from an interface change.
   the failures 1, 2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
 * `on_failure = :warn | :error` is a keyword of `integrate!` and `integrate`, for a problem, an
   integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the
-  run as the entry on a failed step above says. `:error` makes every status other than
-  `SUCCESS` set `retcode` and `stats` and then throw an `ErrorException` with the text of a step
-  that ends the run, before the step is copied into the solution; a `NaN` in the state sets both
+  run as the entry on a failed step above says. `:error` makes a step with one of the five codes
+  above set `retcode` and `stats` and then throw an `ErrorException` with the text of a step that
+  ends the run, before the step is copied into the solution; a `NaN` in the state sets both
   fields and then throws an `ErrorException` with the text of its warning. Any other value raises
   an `ArgumentError` before the first step and writes neither field. An ensemble integrates each
   member into its own solution with its own `retcode` and `stats`; under `:warn` it goes on past a
