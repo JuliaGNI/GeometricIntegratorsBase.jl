@@ -556,7 +556,7 @@ end
     for (m, withrecord) in ((ImplicitMidpoint(), false), (ImplicitMidpoint(), true), (
         ExplicitEuler(), false))
         b₁, b₂ = bytes(m, 50; withrecord)
-        # 16 B is the noise of `@allocated` that the tree's test rule allows on Windows
+        # 16 B is the quantum of `@allocated` on Windows, which rounds in both directions
         @test abs(b₂ - b₁) ≤ 16
     end
 end
