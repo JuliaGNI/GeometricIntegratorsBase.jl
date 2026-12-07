@@ -129,7 +129,7 @@ end
 # count every status of the call, that of the step that ends the run included. The return code is
 # that of the first failed status, except that a status that ends the run and the NaN check
 # replace an earlier one that does not.
-function integrate!(sol::GeometricSolution, int::AbstractIntegrator,
+function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         n₁::Int, n₂::Int, solstep, curstate, on_failure::Symbol, record)
     R = statstype(sol)
     retcode = GeometricSolutions.ReturnCode.Success
@@ -253,7 +253,7 @@ function integrate!(sol::GeometricSolution, int::AbstractIntegrator, n₁::Int, 
     solstep = solutionstep(int, sol[n₁ - 1]; kwargs...)
     curstate = current(solstep)
 
-    integrate!(sol, int, n₁, n₂, solstep, curstate, on_failure, record)
+    integrate_steps!(sol, int, n₁, n₂, solstep, curstate, on_failure, record)
 
     return sol
 end
