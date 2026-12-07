@@ -77,19 +77,6 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **kind:** upstream
 - **found:** 2026-09-02
 
-### K6 · A repeating non-convergence is reported on 1, 2, 4, 8, … — open
-
-- **location:** `src/integrate.jl`
-- **evidence:**
-
-  The loop of `integrate!` warns on a step whose solve returns `MAXITERS`, `STALLED` or
-  `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run. In a time-stepping loop that is
-  the right shape — the alternative is one message per step — but it means failure 10 of a run is
-  silent. The loop counts the failures in a local variable, and no function returns that count. A
-  caller who wants "how many of my 10 000 steps did not converge" cannot get it from the log.
-- **kind:** defect
-- **found:** 2026-08-15
-
 ### K7 · `default_options` restatements downstream — open
 
 - **location:** —

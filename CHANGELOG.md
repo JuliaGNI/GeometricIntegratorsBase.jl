@@ -86,6 +86,40 @@ so that a compat-only bump can be told apart from an interface change.
   does more calls it in its own `integrate_step!`. Both names are `public` and not exported.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
+* A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of
+  the solution once, when it returns or throws, and allocates nothing per step for it.
+  `retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the
+  first failed step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`,
+  `MAXITERS` → `MaxIters`, `STALLED` → `Stalled`, `LINESEARCH_FAILED` →
+  `InternalLineSearchFailed`; a step that ends the run, and a `NaN` in the state (`Unstable`),
+  replace an earlier code. `stats` is the `IntegrationStats` of the call: the steps copied into
+  the solution, the iterations and residual evaluations of the solves, the failed solves in all
+  and per code, and the largest residual norm. A method without a solver gives `Success` and
+  zero solver counts. A solution that no run has written holds `Default`. `stats.nnonlinconvfail`
+  counts the failed solves that the warnings at the failures 1, 2, 4, 8, … leave out
+  (`KNOWN_ISSUES.md` K6, removed).
+* `on_failure = :warn | :error` is a keyword of `integrate!` and `integrate`, for a problem, an
+  integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the
+  run as the entry on a failed step above says. `:error` makes every status other than
+  `SUCCESS` set `retcode` and `stats` and then throw an `ErrorException` with the text of a step
+  that ends the run, before the step is copied into the solution; a `NaN` in the state sets both
+  fields and then throws an `ErrorException` with the text of its warning. Any other value raises
+  an `ArgumentError` before the first step and writes neither field. An ensemble integrates each
+  member into its own solution with its own `retcode` and `stats`; under `:warn` it goes on past a
+  failed member, and under `:error` the first failure throws.
+* `record` is a keyword of `integrate!` and `integrate` that takes `nothing`, the default, or an
+  `AbstractVector{GeometricSolvers.SolverStatus{R}}`, `R` the real type of the solution's data,
+  whose axis covers the time steps of the call. Each step `n` writes its status at `record[n]`.
+  A record of another type, with too short an axis, for an integrator without a solver, or for an
+  ensemble raises an `ArgumentError` before the first step.
+* A step status with a code that no step solve returns, such as `NOBRACKET`, which only an
+  interval solve returns, raises an `ErrorException` before the step is copied, at every value of
+  `on_failure`, and writes neither `retcode` nor `stats`.
+
+### Compatibility
+
+* The compat bound of GeometricSolutions rises to 0.7.4, the first release whose
+  `GeometricSolution` holds the fields `retcode` and `stats`.
 
 ### Fixes
 
