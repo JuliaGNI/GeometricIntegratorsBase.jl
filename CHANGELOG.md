@@ -96,8 +96,8 @@ so that a compat-only bump can be told apart from an interface change.
   the solution, the iterations and residual evaluations of the solves, the failed solves in all
   and per code, and the largest residual norm. A method without a solver gives zero solver counts,
   and `Success` unless a `NaN` in the state ends the run. A solution that no run has written holds
-  `Default`. `stats.nnonlinconvfail` counts the failed solves that the warnings at the failures
-  1, 2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
+  `Default`. `stats.nnonlinconvfail` counts every failed solve, also those that the warnings at
+  the failures 1, 2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
 * `on_failure = :warn | :error` is a keyword of `integrate!` and `integrate`, for a problem, an
   integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the
   run as the entry on a failed step above says. `:error` makes every status other than
