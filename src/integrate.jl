@@ -126,10 +126,10 @@ end
 
 # The loop counts in locals and writes `sol.retcode` and `sol.stats` once, when it returns or
 # throws under `on_failure = :error`; a code that no step solve returns raises in `step_outcome`,
-# and the loop then writes neither. `naccept` counts the steps copied into the solution; the solver counts and `maxfnorm`
-# count every status of the call, that of the step that ends the run included. The return code is
-# that of the first failed status, except that a status that ends the run and the NaN check
-# replace an earlier one that does not.
+# and the loop then writes neither. `naccept` counts the steps copied into the solution; the
+# solver counts and `maxfnorm` count every status of the call, that of the step that ends the run
+# included. The return code is that of the first failed status, except that a status that ends
+# the run and the NaN check replace an earlier one that does not.
 function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         n₁::Int, n₂::Int, solstep, curstate, on_failure::Symbol, record)
     R = statstype(sol)
@@ -204,7 +204,8 @@ Solve for time steps n with n₁ ≤ n ≤ n₂.
 integrate!(solution, integrator, n₁, n₂; on_failure = :warn, record = nothing, kwargs...)
 ```
 
-The call writes the fields `retcode` and `stats` of `solution` once, when it returns or throws.
+The call writes the fields `retcode` and `stats` of `solution` once, when it returns or when it
+throws under `on_failure = :error`.
 `solution.retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed. Otherwise it
 is the return code of the first failed step, except that a step that ends the run replaces an
 earlier one that does not: `NONFINITE` gives `Unstable`, `SINGULAR` gives
