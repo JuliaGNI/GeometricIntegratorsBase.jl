@@ -204,8 +204,8 @@ Solve for time steps n with n₁ ≤ n ≤ n₂.
 integrate!(solution, integrator, n₁, n₂; on_failure = :warn, record = nothing, kwargs...)
 ```
 
-The call writes the fields `retcode` and `stats` of `solution` once, when it returns or when it
-throws under `on_failure = :error`.
+The call writes the fields `retcode` and `stats` of `solution` once, when it returns or when a
+failed step or a `NaN` makes it throw under `on_failure = :error`.
 `solution.retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed. Otherwise it
 is the return code of the first failed step, except that a step that ends the run replaces an
 earlier one that does not: `NONFINITE` gives `Unstable`, `SINGULAR` gives
@@ -218,9 +218,9 @@ the solution, and the solver counts, the sums of `iterations` and `f_calls` and 
 `on_failure` is `:warn` or `:error`. With `:warn`, a step with the status `NONFINITE` or
 `SINGULAR` ends the run with a warning; a `MAXITERS`, `STALLED` or `LINESEARCH_FAILED` status
 warns at the failures 1, 2, 4, 8, … of the call, and the run goes on. A `NaN` in the state of a
-copied step warns and ends the run. With `:error`, every status other than `SUCCESS` sets both
-fields and then throws an `ErrorException` before the step is copied into the solution, and a
-`NaN` in the state sets both fields and then throws one, with no warning.
+copied step warns and ends the run. With `:error`, a status with one of these five codes sets
+both fields and then throws an `ErrorException` before the step is copied into the solution, and
+a `NaN` in the state sets both fields and then throws one, with no warning.
 
 `record` is `nothing` or an `AbstractVector{GeometricSolvers.SolverStatus{R}}`, with `R` the real
 type of the solution's data, whose axis covers `n₁:n₂`. The status of each step `n` is written at
