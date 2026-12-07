@@ -81,9 +81,9 @@ so that a compat-only bump can be told apart from an interface change.
   does more calls it in its own `integrate_step!`. Both names are `public` and not exported.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
-* A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of the
-  solution once, when it returns or when a failed step or a `NaN` makes it throw under
-  `on_failure = :error`, and allocates nothing per step for it. `retcode` is
+* A run tells how it ended. Each call of `integrate!` writes its outcome into the fields `retcode`
+  and `stats` of the solution once, when it returns or when a failed step or a `NaN` makes it throw
+  under `on_failure = :error`, and allocates nothing per step for it. `retcode` is
   `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the first failed
   step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`, `MAXITERS` → `MaxIters`,
   `STALLED` → `Stalled`, `LINESEARCH_FAILED` → `InternalLineSearchFailed`; a step that ends the run,
@@ -115,7 +115,9 @@ so that a compat-only bump can be told apart from an interface change.
   ensemble raises an `ArgumentError` before the first step.
 * A step status with a code that no step solve returns, such as `NOBRACKET`, which only an
   interval solve returns, raises an `ErrorException` before the step is copied, at every value of
-  `on_failure`, and writes neither `retcode` nor `stats`.
+  `on_failure`. A call of `integrate!` sets `retcode` to `Default` and `stats` to empty stats
+  before its first step, so this exception, and any other exception out of a step, leaves those
+  and not the fields of an earlier call into the same solution.
 
 ### Compatibility
 
