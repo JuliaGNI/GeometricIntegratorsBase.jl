@@ -415,23 +415,32 @@ end
     with_code(c) = GS.SolverStatus(c, (getfield(st, k)
     for k in 2:fieldcount(typeof(st)))...)
 
-    @test (@test_logs step_outcome(st, 5, 0)) == (false, 0)
-    @test (@test_logs step_outcome(nothing, 5, 3)) == (false, 3)
+    for on_failure in (:warn, :error)
+        @test (@test_logs step_outcome(st, 5, 0, on_failure)) == (false, 0)
+        @test (@test_logs step_outcome(nothing, 5, 3, on_failure)) == (false, 3)
+        # a code that no step solve returns is refused at every value of `on_failure`, with no
+        # warning
+        @test_logs @test_throws r"^GeometricSolvers returned NOBRACKET at timestep n=5" step_outcome(
+            with_code(GS.NOBRACKET), 5, 0, on_failure)
+    end
     for c in (GS.NONFINITE, GS.SINGULAR)
         @test (@test_logs (:warn,
             Regex("^Nonlinear solver failed at timestep n=5: GeometricSolvers returned $(c) after ")) step_outcome(
-            with_code(c), 5, 0)) == (true, 0)
+            with_code(c), 5, 0, :warn)) == (true, 0)
+        # under `:error` the loop throws the text, so this function stops the run silently
+        @test (@test_logs step_outcome(with_code(c), 5, 0, :error)) == (true, 0)
     end
     for c in (GS.MAXITERS, GS.STALLED, GS.LINESEARCH_FAILED)
         @test (@test_logs (
             :warn, Regex("GeometricSolvers returned $(c) at timestep n=5")) step_outcome(
-            with_code(c), 5, 0)) == (false, 1)
+            with_code(c), 5, 0, :warn)) == (false, 1)
         @test (@test_logs (
             :warn, Regex("GeometricSolvers returned $(c) at timestep n=6")) step_outcome(
-            with_code(c), 6, 1)) == (false, 2)
-        @test (@test_logs step_outcome(with_code(c), 7, 2)) == (false, 3)
+            with_code(c), 6, 1, :warn)) == (false, 2)
+        @test (@test_logs step_outcome(with_code(c), 7, 2, :warn)) == (false, 3)
         @test (@test_logs (
             :warn, Regex("GeometricSolvers returned $(c) at timestep n=8")) step_outcome(
-            with_code(c), 8, 3)) == (false, 4)
+            with_code(c), 8, 3, :warn)) == (false, 4)
+        @test (@test_logs step_outcome(with_code(c), 5, 0, :error)) == (true, 1)
     end
 end
