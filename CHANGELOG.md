@@ -24,11 +24,6 @@ so that a compat-only bump can be told apart from an interface change.
   a `BigFloat` problem, which SimpleSolvers' `Newton()` integrated, integrates with the default
   solver of these three methods, where GeometricSolvers 0.1.4 threw `UndefRefError` in the
   Jacobian (`KNOWN_ISSUES.md` K16, removed).
-* The compat bound of GeometricSolutions is 0.7.4, and that of GeometricEquations 0.21.9, which
-  GeometricSolutions 0.7.4 requires. Before 0.7.1, the time series of a `BigFloat` problem threw
-  `TypeError: in Type, in parameter, expected Int64, got a value of type BigInt` when its solution
-  was built, because its range has a `BigInt` length; 0.7.1 counts the time steps as an `Int`.
-  GeometricSolutions 0.6 is no longer supported.
 * `GeometricIntegrator` has the five type parameters `MT, PT, CT, ST, IT` and the fields
   `problem, method, caches, solver, iguess`. The field `solverstate` and its type parameter are
   removed. `ST` is `Nothing` or the concrete type of the `GeometricSolvers.NonlinearSolver`, which
@@ -86,28 +81,33 @@ so that a compat-only bump can be told apart from an interface change.
   does more calls it in its own `integrate_step!`. Both names are `public` and not exported.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
-* A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of
-  the solution once, when it returns or when a failed step or a `NaN` makes it throw under
-  `on_failure = :error`, and allocates nothing per step for it.
-  `retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the
-  first failed step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`,
-  `MAXITERS` → `MaxIters`, `STALLED` → `Stalled`, `LINESEARCH_FAILED` →
-  `InternalLineSearchFailed`; a step that ends the run, and a `NaN` in the state (`Unstable`),
-  replace an earlier code. `stats` is the `IntegrationStats` of the call: the steps copied into
-  the solution, the iterations and residual evaluations of the solves, the failed solves in all
-  and per code, and the largest residual norm. A method without a solver gives zero solver counts,
-  and `Success` unless a `NaN` in the state ends the run. A solution that no run has written holds
-  `Default`. `stats.nnonlinconvfail` counts every failed solve, also those that the warnings at
-  the failures 1, 2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
+* A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of the
+  solution once, when it returns or when a failed step or a `NaN` makes it throw under
+  `on_failure = :error`, and allocates nothing per step for it. `retcode` is
+  `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the first failed
+  step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`, `MAXITERS` → `MaxIters`,
+  `STALLED` → `Stalled`, `LINESEARCH_FAILED` → `InternalLineSearchFailed`; a step that ends the run,
+  and a `NaN` in the state (`Unstable`), replace an earlier code. `stats` is the `IntegrationStats`
+  of the call: the steps copied into the solution, the iterations and residual evaluations of the
+  solves, the failed solves in all and per code, and the largest residual norm. `nresidual` is the
+  sum of the `f_calls` of the solver statuses, and `f_calls` is `0` for a solver that keeps no count
+  of its residual evaluations, so `nresidual` is `0` then: the default `GeometricSolvers.Newton()`,
+  whose linear method is not matrix-free, keeps none, and
+  `integrate(ODEProblem(...), ImplicitMidpoint())` gives `nnonliniter = 10` and `nresidual = 0`
+  (GeometricSolvers 0.1.5). A method without a solver gives zero solver counts, and `Success` unless
+  a `NaN` in the state ends the run. A solution that no run has written holds `Default`.
+  `stats.nnonlinconvfail` counts every failed solve, also those that the warnings at the failures 1,
+  2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
 * `on_failure = :warn | :error` is a keyword of `integrate!` and `integrate`, for a problem, an
-  integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the
-  run as the entry on a failed step above says. `:error` makes a step with one of the five codes
-  above set `retcode` and `stats` and then throw an `ErrorException` with the text of a step that
-  ends the run, before the step is copied into the solution; a `NaN` in the state sets both
-  fields and then throws an `ErrorException` with the text of its warning. Any other value raises
-  an `ArgumentError` before the first step and writes neither field. An ensemble integrates each
-  member into its own solution with its own `retcode` and `stats`; under `:warn` it goes on past a
-  failed member, and under `:error` the first failure throws.
+  integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the run as
+  the entry on a failed step above says. `:error` makes a step with one of the five codes above set
+  `retcode` and `stats` and then throw an `ErrorException` with the text of a step that ends the
+  run, before the step is copied into the solution; a `NaN` in the state of a copied step sets both
+  fields and then throws an `ErrorException` with the text of the warning that `:warn` would give,
+  and gives no warning itself; that step stays in the solution and counts in `naccept`. Any other
+  value raises an `ArgumentError` before the first step and writes neither field. An ensemble
+  integrates each member into its own solution with its own `retcode` and `stats`; under `:warn` it
+  goes on past a failed member, and under `:error` the first failure throws.
 * `record` is a keyword of `integrate!` and `integrate` that takes `nothing`, the default, or an
   `AbstractVector{GeometricSolvers.SolverStatus{R}}`, `R` the real type of the solution's data,
   whose axis covers the time steps of the call. Each step `n` writes its status at `record[n]`.
@@ -120,7 +120,11 @@ so that a compat-only bump can be told apart from an interface change.
 ### Compatibility
 
 * The compat bound of GeometricSolutions rises to 0.7.4, the first release whose
-  `GeometricSolution` holds the fields `retcode` and `stats`.
+  `GeometricSolution` holds the fields `retcode` and `stats`, and that of GeometricEquations to
+  0.21.9, which GeometricSolutions 0.7.4 requires. GeometricSolutions 0.6 is no longer supported.
+  Before 0.7.1, the time series of a `BigFloat` problem threw
+  `TypeError: in Type, in parameter, expected Int64, got a value of type BigInt` when its solution
+  was built, because its range has a `BigInt` length; 0.7.1 counts the time steps as an `Int`.
 
 ### Fixes
 

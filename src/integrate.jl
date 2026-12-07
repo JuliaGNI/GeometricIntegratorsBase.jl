@@ -213,14 +213,17 @@ earlier one that does not: `NONFINITE` gives `Unstable`, `SINGULAR` gives
 `LINESEARCH_FAILED` gives `InternalLineSearchFailed`, and a `NaN` in the state gives `Unstable`.
 `solution.stats` is the `IntegrationStats` of this call: `naccept` counts the steps copied into
 the solution, and the solver counts, the sums of `iterations` and `f_calls` and the largest
-`fnorm` count every status of the call.
+`fnorm` count every status of the call. `f_calls` is `0` for a solver that keeps no count of the
+residual evaluations, such as `GeometricSolvers.Newton()` with a linear method that is not
+matrix-free, and so is `nresidual` then.
 
 `on_failure` is `:warn` or `:error`. With `:warn`, a step with the status `NONFINITE` or
 `SINGULAR` ends the run with a warning; a `MAXITERS`, `STALLED` or `LINESEARCH_FAILED` status
 warns at the failures 1, 2, 4, 8, … of the call, and the run goes on. A `NaN` in the state of a
 copied step warns and ends the run. With `:error`, a status with one of these five codes sets
 both fields and then throws an `ErrorException` before the step is copied into the solution, and
-a `NaN` in the state sets both fields and then throws one, with no warning.
+a `NaN` in the state of a copied step sets both fields and then throws one, with no warning; that
+step stays in the solution and counts in `naccept`.
 
 `record` is `nothing` or an `AbstractVector{GeometricSolvers.SolverStatus{R}}`, with `R` the real
 type of the solution's data, whose axis covers `n₁:n₂`. The status of each step `n` is written at

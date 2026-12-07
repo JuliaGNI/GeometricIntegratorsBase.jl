@@ -359,6 +359,10 @@ end
     @test startswith(message(e), "ArgumentError: on_failure = :stop is refused: ")
 end
 
+# an integrator to which no method of `solver` applies; `check_record` refuses its record before
+# the first step, so it needs no other method
+struct NoSolverMethod <: GeometricIntegratorsBase.AbstractIntegrator end
+
 @testset "Refused records" begin
     TYPE_MSG = "ArgumentError: record is refused: it takes nothing or an " *
                "AbstractVector{GeometricSolvers.SolverStatus{"
@@ -410,6 +414,15 @@ end
         @test e isa ArgumentError
         @test startswith(message(e),
             "ArgumentError: record is refused: the integrator has no solver")
+    end
+    # an integrator to which no method of `solver` applies
+    let sol = GeometricSolution(odeproblem()),
+        e = thrown(() -> integrate!(sol, NoSolverMethod(); record = sentinels(10)))
+
+        @test e isa ArgumentError
+        @test startswith(message(e),
+            "ArgumentError: record is refused: the integrator has no solver")
+        @test sol.retcode === RC.Default
     end
     let e = thrown(() -> integrate(ens(), ImplicitEuler(); record = sentinels(5)))
         @test e isa ArgumentError
