@@ -19,8 +19,8 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     result = integrate_step!(current(solstep), history(solstep), parameters(solstep), int)
     status = result isa GeometricSolvers.SolverStatus ? result : nothing
 
-    # a step that ends the run is not post-processed: its state may hold an `Inf`, on which
-    # `enforce_periodicity!` does not terminate
+    # a `NONFINITE` or `SINGULAR` step is not post-processed: its state may hold an `Inf`, on
+    # which `enforce_periodicity!` does not terminate
     isfatal(status) && return status
 
     # copy internal variables from cache to solution step
@@ -35,7 +35,7 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     return status
 end
 
-# A `NONFINITE` or `SINGULAR` status ends the run.
+# A `NONFINITE` or `SINGULAR` status ends the run at every value of `on_failure`.
 isfatal(::Nothing) = false
 
 function isfatal(status::GeometricSolvers.SolverStatus)

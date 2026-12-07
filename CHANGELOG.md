@@ -94,10 +94,10 @@ so that a compat-only bump can be told apart from an interface change.
   `InternalLineSearchFailed`; a step that ends the run, and a `NaN` in the state (`Unstable`),
   replace an earlier code. `stats` is the `IntegrationStats` of the call: the steps copied into
   the solution, the iterations and residual evaluations of the solves, the failed solves in all
-  and per code, and the largest residual norm. A method without a solver gives `Success` and
-  zero solver counts. A solution that no run has written holds `Default`. `stats.nnonlinconvfail`
-  counts the failed solves that the warnings at the failures 1, 2, 4, 8, … leave out
-  (`KNOWN_ISSUES.md` K6, removed).
+  and per code, and the largest residual norm. A method without a solver gives zero solver counts,
+  and `Success` unless a `NaN` in the state ends the run. A solution that no run has written holds
+  `Default`. `stats.nnonlinconvfail` counts the failed solves that the warnings at the failures
+  1, 2, 4, 8, … leave out (`KNOWN_ISSUES.md` K6, removed).
 * `on_failure = :warn | :error` is a keyword of `integrate!` and `integrate`, for a problem, an
   integrator and an `EnsembleProblem`. `:warn`, the default, warns and ends or continues the
   run as the entry on a failed step above says. `:error` makes every status other than
