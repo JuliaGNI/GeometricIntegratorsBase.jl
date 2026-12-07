@@ -441,6 +441,14 @@ struct NoBracket{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
 end
 NoBracket(int) = NoBracket(int, Ref(0))
 
+# a wrapper integrator whose `integrate_step!` throws an `ErrorException` at its third call
+struct Raises{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
+       GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+    calls::Base.RefValue{Int}
+end
+Raises(int) = Raises(int, Ref(0))
+
 function takes_integrator(m)
     m.nargs == 2 || return false
     T = Base.unwrap_unionall(m.sig).parameters[2]
@@ -451,10 +459,17 @@ for s in names(GeometricIntegratorsBase; all = true, imported = true)
     isdefined(GeometricIntegratorsBase, s) || continue
     f = getfield(GeometricIntegratorsBase, s)
     f isa Function && any(takes_integrator, methods(f)) || continue
-    @eval GeometricIntegratorsBase.$s(w::NoBracket) = GeometricIntegratorsBase.$s(w.int)
+    @eval function GeometricIntegratorsBase.$s(w::Union{NoBracket, Raises})
+        GeometricIntegratorsBase.$s(w.int)
+    end
 end
-function GeometricIntegratorsBase.initial_guess!(x, h, p, w::NoBracket)
+function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Union{NoBracket, Raises})
     GeometricIntegratorsBase.initial_guess!(x, h, p, w.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::Raises)
+    w.calls[] += 1
+    w.calls[] == 3 && error("Raises: step 3")
+    GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
 end
 function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoBracket)
     s = GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
@@ -483,6 +498,26 @@ end
         @test sol.stats === IntegrationStats{Float64}()
         @test all(i -> r[i].code == GS.SUCCESS && r[i] !== sentinel(Float64), 1:4)
         @test all(i -> r[i] === sentinel(Float64), 5:length(r))
+    end
+end
+
+@testset "A call that throws from inside a step resets both fields" begin
+    # the wrapper throws at step 3 out of its step; `NoBracket` throws at step 5 in the loop
+    @testset "$(nameof(W))" for (W, n) in ((Raises, 3), (NoBracket, 5))
+        prob = nonlinear_pode_odeproblem()
+        sol = GeometricSolution(prob)
+        Test.collect_test_logs(min_level = WARN) do
+            integrate!(sol,
+                GeometricIntegrator(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...))
+        end
+        @test sol.retcode === RC.MaxIters
+        @test sol.stats.nmaxiters == 10
+        w = W(GeometricIntegrator(prob, ImplicitMidpoint()))
+        e = thrown(() -> integrate!(sol, w))
+        @test e isa ErrorException
+        @test w.calls[] == n
+        @test sol.retcode === RC.Default
+        @test sol.stats === IntegrationStats{Float64}()
     end
 end
 
