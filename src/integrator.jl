@@ -120,9 +120,10 @@ which writes the fields `retcode` and `stats` of the solution. `integrate(integr
 solution of the integrator's problem and passes all its keywords to `integrate!`.
 
 An ensemble builds one integrator per member and integrates each member into its own solution,
-which holds its own `retcode` and `stats`. With `on_failure = :warn`, a failed member warns and
-ends its own run, the next member runs, and the warnings back off per member; with `:error`, the
-first failure throws. An ensemble takes no record.
+which holds its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as
+`integrate!` does: a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the
+next member runs, and the warnings back off per member; with `:error`, the first failure throws.
+An ensemble takes no record.
 """
 function integrate(problem::AbstractProblem, method::GeometricMethod;
         on_failure = :warn, record = nothing, kwargs...)
