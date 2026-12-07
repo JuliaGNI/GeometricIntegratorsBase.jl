@@ -111,11 +111,13 @@ initial_guess!(sol, history, params, ::GeometricIntegrator) = nothing
 ```julia
 integrate(problem, method; on_failure = :warn, record = nothing, kwargs...)
 integrate(ensemble::EnsembleProblem, method; on_failure = :warn, kwargs...)
+integrate(integrator; on_failure = :warn, record = nothing, kwargs...)
 ```
 
 Build a `GeometricIntegrator` of `method` for `problem` with the keywords `kwargs`, integrate
 every time step, and return the solution. `on_failure` and `record` are those of `integrate!`,
-which writes the fields `retcode` and `stats` of the solution.
+which writes the fields `retcode` and `stats` of the solution. `integrate(integrator)` builds a
+solution of the integrator's problem and passes all its keywords to `integrate!`.
 
 An ensemble builds one integrator per member and integrates each member into its own solution,
 which holds its own `retcode` and `stats`. With `on_failure = :warn`, a failed member warns and

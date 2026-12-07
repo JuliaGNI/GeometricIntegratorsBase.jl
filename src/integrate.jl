@@ -54,8 +54,8 @@ function failed_step_message(status::GeometricSolvers.SolverStatus, n)
 end
 
 # `step_outcome(status, n, failures, on_failure)` is what the time-stepping loop does with the
-# `status` of step `n`, where `failures` counts the steps of the run so far whose solve did not
-# converge and did not end the run. It returns `(stop, failures)`.
+# `status` of step `n`, where `failures` counts the steps of the run so far whose status is
+# `MAXITERS`, `STALLED` or `LINESEARCH_FAILED`. It returns `(stop, failures)`.
 #
 # A `SUCCESS` and the `nothing` of an integrator without a solver change nothing. Under
 # `on_failure = :warn`, a `NONFINITE` or `SINGULAR` status ends the run with one warning, before the
@@ -137,8 +137,11 @@ function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
     nlinesearchfail = nsingular = nnonfinite = nresidual = 0
     maxfnorm = zero(R)
 
-    # the steps of this run whose solve did not converge and did not end the run
+    # the steps of this run whose status is `MAXITERS`, `STALLED` or `LINESEARCH_FAILED`
     failures = 0
+
+    # the message of the `ErrorException` that ends the run under `on_failure = :error`
+    msg = nothing
 
     # loop over time steps
     for n in n₁:n₂
@@ -169,13 +172,7 @@ function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         end
 
         if stop
-            if on_failure === :error
-                sol.retcode = retcode
-                sol.stats = IntegrationStats{R}(naccept, nnonliniter, nnonlinconvfail,
-                    nmaxiters, nstalled, nlinesearchfail, nsingular, nnonfinite, nresidual,
-                    maxfnorm)
-                error(failed_step_message(status, n))
-            end
+            on_failure === :error && (msg = failed_step_message(status, n))
             break
         end
 
@@ -186,14 +183,8 @@ function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         # check for NaNs
         if isnan(curstate)
             retcode = GeometricSolutions.ReturnCode.Unstable
-            if on_failure === :error
-                sol.retcode = retcode
-                sol.stats = IntegrationStats{R}(naccept, nnonliniter, nnonlinconvfail,
-                    nmaxiters, nstalled, nlinesearchfail, nsingular, nnonfinite, nresidual,
-                    maxfnorm)
-                error("Solver encountered NaNs in solution at timestep n=$(n).")
-            end
-            @warn "Solver encountered NaNs in solution at timestep n=$(n)."
+            nanmsg = "Solver encountered NaNs in solution at timestep n=$(n)."
+            on_failure === :error ? (msg = nanmsg) : @warn(nanmsg)
             break
         end
     end
@@ -202,6 +193,7 @@ function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
     sol.stats = IntegrationStats{R}(
         naccept, nnonliniter, nnonlinconvfail, nmaxiters, nstalled,
         nlinesearchfail, nsingular, nnonfinite, nresidual, maxfnorm)
+    msg === nothing || error(msg)
     return sol
 end
 
