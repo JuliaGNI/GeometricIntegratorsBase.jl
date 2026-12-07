@@ -124,15 +124,19 @@ function check_record(record, sol::GeometricSolution, int::AbstractIntegrator, n
     return nothing
 end
 
-# The loop counts in locals and writes `sol.retcode` and `sol.stats` once, when it returns or
-# throws under `on_failure = :error`; a code that no step solve returns raises in `step_outcome`,
-# and the loop then writes neither. `naccept` counts the steps copied into the solution; the
-# solver counts and `maxfnorm` count every status of the call, that of the step that ends the run
-# included. The return code is that of the first failed status, except that a status that ends
+# The loop sets `sol.retcode` to `Default` and `sol.stats` to empty stats at its entry, so that an
+# exception out of a step (out of the integrator, or from `step_outcome` on a code that no step
+# solve returns) leaves those and not the fields of an earlier call. It counts in locals and
+# writes both fields once more, when it returns or throws under `on_failure = :error`. `naccept`
+# counts the steps copied into the solution; the solver counts and `maxfnorm` count every status
+# of the call, that of the step that ends the run included. The return code is that of the first failed status, except that a status that ends
 # the run and the NaN check replace an earlier one that does not.
 function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         n₁::Int, n₂::Int, solstep, curstate, on_failure::Symbol, record)
     R = statstype(sol)
+    sol.retcode = GeometricSolutions.ReturnCode.Default
+    sol.stats = IntegrationStats{R}()
+
     retcode = GeometricSolutions.ReturnCode.Success
     naccept = nnonliniter = nnonlinconvfail = nmaxiters = nstalled = 0
     nlinesearchfail = nsingular = nnonfinite = nresidual = 0
@@ -204,8 +208,8 @@ Solve for time steps n with n₁ ≤ n ≤ n₂.
 integrate!(solution, integrator, n₁, n₂; on_failure = :warn, record = nothing, kwargs...)
 ```
 
-The call writes the fields `retcode` and `stats` of `solution` once, when it returns or when a
-failed step or a `NaN` makes it throw under `on_failure = :error`.
+The call writes the outcome of the run into the fields `retcode` and `stats` of `solution` once,
+when it returns or when a failed step or a `NaN` makes it throw under `on_failure = :error`.
 `solution.retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed. Otherwise it
 is the return code of the first failed step, except that a step that ends the run replaces an
 earlier one that does not: `NONFINITE` gives `Unstable`, `SINGULAR` gives
@@ -231,9 +235,11 @@ type of the solution's data, whose axis covers `n₁:n₂`. The status of each s
 integrator without a solver takes no record.
 
 A value of `on_failure` or `record` that this does not describe raises an `ArgumentError` before
-the first step. A step status with a code that no step solve returns, such as `NOBRACKET`, raises
-an `ErrorException` before the step is copied. Neither error writes `retcode` or `stats`. The
-other keywords go to `solutionstep`.
+the first step, and the call writes neither `retcode` nor `stats`. A step status with a code that
+no step solve returns, such as `NOBRACKET`, raises an `ErrorException` before the step is copied.
+This exception, and any other exception out of a step, leaves `retcode` at
+`GeometricSolutions.ReturnCode.Default` and `stats` at empty stats, not the fields of an earlier
+call. The other keywords go to `solutionstep`.
 """
 function integrate!(sol::GeometricSolution, int::AbstractIntegrator, n₁::Int, n₂::Int;
         on_failure = :warn, record = nothing, kwargs...)
