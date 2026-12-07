@@ -503,7 +503,9 @@ end
 
 @testset "A call that throws from inside a step resets both fields" begin
     # the wrapper throws at step 3 out of its step; `NoBracket` throws at step 5 in the loop
-    @testset "$(nameof(W))" for (W, n) in ((Raises, 3), (NoBracket, 5))
+    WRAPPERS = ((Raises, 3), (NoBracket, 5))
+    @testset "$(nameof(W)), :$(on_failure), record $(withrecord)" for (W, n) in WRAPPERS,
+        on_failure in (:warn, :error), withrecord in (false, true)
         prob = nonlinear_pode_odeproblem()
         sol = GeometricSolution(prob)
         Test.collect_test_logs(min_level = WARN) do
@@ -513,11 +515,34 @@ end
         @test sol.retcode === RC.MaxIters
         @test sol.stats.nmaxiters == 10
         w = W(GeometricIntegrator(prob, ImplicitMidpoint()))
-        e = thrown(() -> integrate!(sol, w))
+        record = withrecord ? sentinels(ntime(sol)) : nothing
+        e = thrown(() -> integrate!(sol, w; on_failure, record))
         @test e isa ErrorException
         @test w.calls[] == n
         @test sol.retcode === RC.Default
         @test sol.stats === IntegrationStats{Float64}()
+    end
+end
+
+@testset "A refused keyword after a run writes nothing" begin
+    @testset "$(key)" for (key, phrase) in (
+        (:on_failure, "ArgumentError: on_failure = :stop is refused: "),
+        (:record, "ArgumentError: record is refused: "))
+        prob = nonlinear_pode_odeproblem()
+        sol = GeometricSolution(prob)
+        kw = key === :on_failure ? (; on_failure = :stop) : (; record = zeros(ntime(sol)))
+        int = GeometricIntegrator(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
+        Test.collect_test_logs(min_level = WARN) do
+            integrate!(sol, int)
+        end
+        old = sol.stats
+        @test sol.retcode === RC.MaxIters
+        @test old.nmaxiters == 10
+        e = thrown(() -> integrate!(sol, int; kw...))
+        @test e isa ArgumentError
+        @test startswith(message(e), phrase)
+        @test sol.retcode === RC.MaxIters
+        @test sol.stats === old
     end
 end
 

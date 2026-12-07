@@ -129,8 +129,9 @@ end
 # solve returns) leaves those and not the fields of an earlier call. It counts in locals and
 # writes both fields once more, when it returns or throws under `on_failure = :error`. `naccept`
 # counts the steps copied into the solution; the solver counts and `maxfnorm` count every status
-# of the call, that of the step that ends the run included. The return code is that of the first failed status, except that a status that ends
-# the run and the NaN check replace an earlier one that does not.
+# of the call, that of the step that ends the run included. The return code is that of the first
+# failed status, except that a status that ends the run and the NaN check replace an earlier one
+# that does not.
 function integrate_steps!(sol::GeometricSolution, int::AbstractIntegrator,
         n₁::Int, n₂::Int, solstep, curstate, on_failure::Symbol, record)
     R = statstype(sol)
