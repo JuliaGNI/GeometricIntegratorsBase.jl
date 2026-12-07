@@ -87,7 +87,8 @@ so that a compat-only bump can be told apart from an interface change.
 * The status of a step is inferred as `GeometricSolvers.SolverStatus{T}`, with `T` the real type of
   the problem, in place of the extension's dynamic call through a `RefValue{Any}`.
 * A run tells how it ended. Each call of `integrate!` writes the fields `retcode` and `stats` of
-  the solution once, when it returns or throws, and allocates nothing per step for it.
+  the solution once, when it returns or when it throws under `on_failure = :error`, and allocates
+  nothing per step for it.
   `retcode` is `GeometricSolutions.ReturnCode.Success` when no step failed, else the code of the
   first failed step, `NONFINITE` → `Unstable`, `SINGULAR` → `InternalLinearSolveFailed`,
   `MAXITERS` → `MaxIters`, `STALLED` → `Stalled`, `LINESEARCH_FAILED` →
