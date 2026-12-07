@@ -152,6 +152,20 @@ end
     @test a.e === nothing
     @test a.sol.retcode === RC.Unstable
     @test a.w == ["Solver encountered NaNs in solution at timestep n=3."]
+    # the NaN check replaces an earlier code that does not end the run: steps 1 and 2 return
+    # MAXITERS, and the state of step 2 holds a NaN (the vector field at t = 0.2)
+    prob = ODEProblem((v, t, q, params) -> (v[1] = t > 0.18 ? NaN : -q[1]; nothing),
+        (0.0, 0.5), 0.1, [1.0])
+    int = GeometricIntegrator(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
+    sol = GeometricSolution(prob)
+    logs, e = Test.collect_test_logs(min_level = WARN) do
+        thrown(() -> integrate!(sol, int))
+    end
+    @test e === nothing
+    @test sol.retcode === RC.Unstable
+    @test sol.stats.nmaxiters == 2
+    @test sol.stats.naccept == 2
+    @test warnings(logs)[end] == "Solver encountered NaNs in solution at timestep n=2."
 end
 
 @testset "The counters of a run" begin
@@ -401,6 +415,61 @@ end
         @test e isa ArgumentError
         @test startswith(message(e),
             "ArgumentError: record is refused: an ensemble takes no record")
+    end
+end
+
+# a wrapper integrator: every one-argument function of GeometricIntegratorsBase with a method on
+# `GeometricIntegrator` is forwarded to the inner integrator, and `integrate_step!` returns the
+# inner status with the code `NOBRACKET`, which no step solve returns, at its fifth call
+struct NoBracket{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
+       GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+    calls::Base.RefValue{Int}
+end
+NoBracket(int) = NoBracket(int, Ref(0))
+
+function takes_integrator(m)
+    m.nargs == 2 || return false
+    T = Base.unwrap_unionall(m.sig).parameters[2]
+    T !== Any && typeintersect(T, GeometricIntegrator) !== Union{}
+end
+for s in names(GeometricIntegratorsBase; all = true, imported = true)
+    s in (:integrate_step!, :integrate!, :integrate) && continue
+    isdefined(GeometricIntegratorsBase, s) || continue
+    f = getfield(GeometricIntegratorsBase, s)
+    f isa Function && any(takes_integrator, methods(f)) || continue
+    @eval GeometricIntegratorsBase.$s(w::NoBracket) = GeometricIntegratorsBase.$s(w.int)
+end
+function GeometricIntegratorsBase.initial_guess!(x, h, p, w::NoBracket)
+    GeometricIntegratorsBase.initial_guess!(x, h, p, w.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoBracket)
+    s = GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
+    w.calls[] += 1
+    w.calls[] == 5 || return s
+    fields = (f === :code ? GS.NOBRACKET : getfield(s, f) for f in fieldnames(typeof(s)))
+    typeof(s)(fields...)
+end
+
+@testset "A code that no step solve returns" begin
+    @testset "on_failure = :$(on_failure)" for on_failure in (:warn, :error)
+        prob = odeproblem()
+        w = NoBracket(GeometricIntegrator(prob, ImplicitMidpoint()))
+        sol = GeometricSolution(prob)
+        r = sentinels(ntime(sol))
+        logs, e = Test.collect_test_logs(min_level = WARN) do
+            thrown(() -> integrate!(sol, w; record = r, on_failure))
+        end
+        @test e isa ErrorException
+        @test startswith(message(e), "GeometricSolvers returned NOBRACKET at timestep n=5")
+        @test isempty(warnings(logs))
+        @test w.calls[] == 5
+        @test !all(iszero, sol.q[4])
+        @test all(iszero, sol.q[5])
+        @test sol.retcode === RC.Default
+        @test sol.stats === IntegrationStats{Float64}()
+        @test all(i -> r[i].code == GS.SUCCESS && r[i] !== sentinel(Float64), 1:4)
+        @test all(i -> r[i] === sentinel(Float64), 5:length(r))
     end
 end
 
