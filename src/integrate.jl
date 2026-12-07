@@ -125,7 +125,8 @@ function check_record(record, sol::GeometricSolution, int::AbstractIntegrator, n
 end
 
 # The loop counts in locals and writes `sol.retcode` and `sol.stats` once, when it returns or
-# throws. `naccept` counts the steps copied into the solution; the solver counts and `maxfnorm`
+# throws under `on_failure = :error`; a code that no step solve returns raises in `step_outcome`,
+# and the loop then writes neither. `naccept` counts the steps copied into the solution; the solver counts and `maxfnorm`
 # count every status of the call, that of the step that ends the run included. The return code is
 # that of the first failed status, except that a status that ends the run and the NaN check
 # replace an earlier one that does not.
