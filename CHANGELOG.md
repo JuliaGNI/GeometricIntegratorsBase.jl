@@ -7,6 +7,29 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## 0.6.11
+
+### Fixes
+
+* Inference of `integrate(problem, method)` for an abstract problem type finishes on Julia 1.14
+  and 1.15-DEV. The type parameter `CT` of `GeometricIntegrator` is bounded by `CacheDict` in
+  place of `CacheDict{PT, MT}`. With the dependent bound, the method lookup for the default
+  constructor stalled in type intersection whenever a second constructor method matched the
+  call, as the conversion of a method for partitioned problems in GeometricIntegrators does, so
+  a call that is not fully inferred hung. Julia 1.12 and 1.13 are not affected. The constructors
+  build `CT` as `CacheDict{PT, MT}` as before, so the concrete type of an integrator does not
+  change; only a `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a
+  `CacheDict{PT, MT}` is accepted where it was refused. A test in `test/integrator.jl` checks
+  that `CT` is bounded by `CacheDict`.
+
+### Changed
+
+* The lower bound of OffsetArrays is 1.14 (from 1), as on 0.7. An older OffsetArrays overwrites
+  `Base.fill` and does not precompile on Julia 1.12, so the Downgrade job failed. The test
+  environment requires Aqua 0.8.14 (from 0.8), as on 0.7: the oldest Aqua 0.8 piracy check
+  throws on Julia 1.12.
+
+
 ## 0.6.10
 
 ### Changed

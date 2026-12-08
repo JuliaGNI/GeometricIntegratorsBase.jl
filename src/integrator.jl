@@ -21,7 +21,10 @@ GeometricIntegrator(problem::EquationProblem, method::GeometricMethod; solver = 
 struct GeometricIntegrator{
     MT <: GeometricMethod,
     PT <: AbstractProblem,
-    CT <: CacheDict{PT, MT},
+    # `CacheDict`, not `CacheDict{PT, MT}`: with the dependent bound, inference on Julia 1.14
+    # stalls in type intersection when it looks up this constructor with abstract argument
+    # types, as for `integrate(::AbstractProblem, method)`.
+    CT <: CacheDict,
     ST <: Union{<:AbstractSolver, NoSolver},
     IT <: Union{InitialGuess, Extrapolation},
     SST <: AbstractSolverState

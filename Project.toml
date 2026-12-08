@@ -1,6 +1,6 @@
 name = "GeometricIntegratorsBase"
 uuid = "71212ab4-08a2-48eb-a02b-4cbad0e9c44a"
-version = "0.6.10"
+version = "0.6.11"
 authors = ["Michael Kraus <michael.kraus@ipp.mpg.de> and contributors"]
 
 [workspace]
@@ -21,7 +21,7 @@ GeometricBase = "0.15.0"
 GeometricEquations = "0.21.5"
 GeometricSolutions = "0.6.6"
 LinearAlgebra = "1"
-OffsetArrays = "1"
+OffsetArrays = "1.14"
 SafeTestsets = "0.1.0"
 SimpleSolvers = "0.14.1"
 Unicode = "1"
