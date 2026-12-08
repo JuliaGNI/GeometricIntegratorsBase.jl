@@ -107,3 +107,12 @@ end
     @test GeometricIntegratorsBase.step_parameters(nothing, view) === nothing
     @test GeometricIntegratorsBase.step_parameters(1, view) === nothing
 end
+
+# The parameter `CT` is bounded by `CacheDict`, not by the dependent `CacheDict{PT, MT}`. With
+# the dependent bound, inference of `integrate(::AbstractProblem, method)` on Julia 1.14 does not
+# finish when a second constructor method of `GeometricIntegrator` matches the call.
+@testset "Bound of the cache parameter" begin
+    params = Base.unwrap_unionall(GeometricIntegrator).parameters
+    CT = only(filter(p -> p.name === :CT, collect(params)))
+    @test CT.ub === GeometricIntegratorsBase.CacheDict
+end
