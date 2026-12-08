@@ -22,6 +22,13 @@ so that a compat-only bump can be told apart from an interface change.
   `CacheDict{PT, MT}` is accepted where it was refused. A test in `test/integrator.jl` checks
   that `CT` is bounded by `CacheDict`.
 
+### Changed
+
+* The lower bound of OffsetArrays is 1.14 (from 1), as on 0.7. An older OffsetArrays overwrites
+  `Base.fill` and does not precompile on Julia 1.12, so the Downgrade job failed. The test
+  environment requires Aqua 0.8.14 (from 0.8), as on 0.7: the oldest Aqua 0.8 piracy check
+  throws on Julia 1.12.
+
 
 ## 0.6.10
 
