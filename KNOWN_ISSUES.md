@@ -77,19 +77,6 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **kind:** upstream
 - **found:** 2026-09-02
 
-### K6 · A repeating non-convergence is reported on 1, 2, 4, 8, … — open
-
-- **location:** `src/integrate.jl`
-- **evidence:**
-
-  The loop of `integrate!` warns on a step whose solve returns `MAXITERS`, `STALLED` or
-  `LINESEARCH_FAILED` at the failures 1, 2, 4, 8, … of one run. In a time-stepping loop that is
-  the right shape — the alternative is one message per step — but it means failure 10 of a run is
-  silent. The loop counts the failures in a local variable, and no function returns that count. A
-  caller who wants "how many of my 10 000 steps did not converge" cannot get it from the log.
-- **kind:** defect
-- **found:** 2026-08-15
-
 ### K7 · `default_options` restatements downstream — open
 
 - **location:** —
@@ -204,3 +191,19 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   of every periodic wrap, so it is not part of the change that found the loop.
 - **kind:** defect
 - **found:** 2026-12-05, in the review of PR #72
+
+### K20 · No page of the manual renders the docstrings of `integrate` and `integrate!` — open
+
+- **location:** `src/integrator.jl:110`
+- **evidence:**
+
+  The `@autodocs` blocks of `docs/src/` name the files `extrapolation/extrapolation.jl`, the
+  files of `integrators/` and `solvers.jl` in their `Pages`, and no `@docs` block names
+  `integrate` or `integrate!`: `grep -n integrate docs/src/*.md` prints nothing. So the
+  docstrings of `src/integrate.jl` and `src/integrator.jl`, which state the keywords
+  `on_failure` and `record` and the fields `retcode` and `stats`, are in the REPL help only.
+  `makedocs` reports them as missing docs and goes on (`warnonly` in `docs/make.jl`).
+- **kind:** docs
+- **found:** 2026-12-07; the `integrate!` docstrings were on no page before, and the spec of the
+  outcome of a run writes docstrings only and leaves `docs/` to the docs page of the author
+  protocol

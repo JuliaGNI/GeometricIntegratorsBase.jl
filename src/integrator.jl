@@ -107,17 +107,41 @@ timestep(int::GeometricIntegrator) = timestep(problem(int))
 
 initial_guess!(sol, history, params, ::GeometricIntegrator) = nothing
 
-function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
+"""
+```julia
+integrate(problem, method; on_failure = :warn, record = nothing, kwargs...)
+integrate(ensemble::EnsembleProblem, method; on_failure = :warn, kwargs...)
+integrate(integrator; on_failure = :warn, record = nothing, kwargs...)
+```
+
+Build a `GeometricIntegrator` of `method` for `problem` with the keywords `kwargs`, integrate
+every time step, and return the solution. `on_failure` and `record` are those of `integrate!`,
+which writes the fields `retcode` and `stats` of the solution. `integrate(integrator)` builds a
+solution of the integrator's problem and passes all its keywords to `integrate!`.
+
+An ensemble builds one integrator per member and integrates each member into its own solution,
+which holds its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as
+`integrate!` does: a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the
+next member runs, and the warnings back off per member; with `:error`, the first failure throws.
+An ensemble takes no record.
+"""
+function integrate(problem::AbstractProblem, method::GeometricMethod;
+        on_failure = :warn, record = nothing, kwargs...)
     integrator = GeometricIntegrator(problem, method; kwargs...)
-    integrate(integrator)
+    integrate(integrator; on_failure, record)
 end
 
-function integrate(problems::EnsembleProblem, method::GeometricMethod; kwargs...)
+function integrate(problems::EnsembleProblem, method::GeometricMethod;
+        on_failure = :warn, record = nothing, kwargs...)
+    check_on_failure(on_failure)
+    record === nothing ||
+        throw(ArgumentError("record is refused: an ensemble takes no record"))
+
     solutions = Solution(problems)
 
     for (problem, solution) in zip(problems, solutions)
         integrator = GeometricIntegrator(problem, method; kwargs...)
-        integrate!(solution, integrator)
+        integrate!(solution, integrator; on_failure)
     end
 
     return solutions

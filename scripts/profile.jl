@@ -59,9 +59,11 @@ function profilesomemore(method)
     @time integrate!(solstep, int)
 
     solstep = solutionstep(int, sol[0])
-    integrate!(sol, int, 1, ntime(sol), solstep, curstate)
+    GeometricIntegratorsBase.integrate_steps!(
+        sol, int, 1, ntime(sol), solstep, curstate, :warn, nothing)
     solstep = solutionstep(int, sol[0])
-    @time integrate!(sol, int, 1, ntime(sol), solstep, curstate)
+    @time GeometricIntegratorsBase.integrate_steps!(
+        sol, int, 1, ntime(sol), solstep, curstate, :warn, nothing)
 
     copy!(sol, curstate, 1)
     @time copy!(sol, curstate, 1)
@@ -84,7 +86,7 @@ function profilesomemore(method)
 
     # Profile.Allocs.@profile integrate!(sol, int)
     # Profile.Allocs.@profile integrate!(solstep, int)
-    # Profile.Allocs.@profile integrate!(sol, int, 1, ntime(sol), solstep, curstate);
+    # Profile.Allocs.@profile GeometricIntegratorsBase.integrate_steps!(sol, int, 1, ntime(sol), solstep, curstate, :warn, nothing);
     # Profile.Allocs.@profile copy!(sol, curstate, 1)
     Profile.Allocs.@profile copy!(sol, current(solstep), 1)
     # Profile.Allocs.@profile isnan(current(solstep))
