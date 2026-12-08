@@ -22,6 +22,12 @@ so that a compat-only bump can be told apart from an interface change.
   accepted where it was refused. A test in `test/integrator.jl` checks that `CT` is bounded by
   `CacheDict`.
 
+### Changed
+
+* The Solutions page of the manual documents the submodule `GeometricSolutions.ReturnCode` in its
+  own `@docs` block, as on `main`. A GeometricSolutions docstring links to it, and without the
+  block the docs build stopped on the unresolved `@ref`.
+
 
 ## 0.7.5
 
