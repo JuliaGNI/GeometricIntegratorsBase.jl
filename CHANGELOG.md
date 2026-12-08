@@ -177,7 +177,6 @@ so that a compat-only bump can be told apart from an interface change.
   `step!` beside `init` and `solve!`.
 * The version in `Project.toml` is 0.8.0, so that a package that resolves `main` of this
   package through a `[sources]` entry before the release meets a compat bound of 0.8.
-
 * The compat bound of GeometricSolutions rises to 0.7.4, the first release whose
   `GeometricSolution` holds the fields `retcode` and `stats`, and that of GeometricEquations to
   0.21.9, which GeometricSolutions 0.7.4 requires. GeometricSolutions 0.6 is no longer supported.
