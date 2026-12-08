@@ -29,7 +29,10 @@ so the type of the solver does not contain itself.
 struct GeometricIntegrator{
     MT <: GeometricMethod,
     PT <: AbstractProblem,
-    CT <: CacheDict{PT, MT},
+    # `CacheDict`, not `CacheDict{PT, MT}`: with the dependent bound, inference on Julia 1.14
+    # stalls in type intersection when it looks up this constructor with abstract argument
+    # types, as for `integrate(::AbstractProblem, method)`.
+    CT <: CacheDict,
     ST <: Union{Nothing, GeometricSolvers.NonlinearSolver},
     IT <: Union{InitialGuess, Extrapolation}
 } <: AbstractIntegrator

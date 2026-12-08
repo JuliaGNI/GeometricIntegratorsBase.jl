@@ -130,6 +130,16 @@ so that a compat-only bump can be told apart from an interface change.
 
 ### Fixes
 
+* Inference of `integrate(problem, method)` for an abstract problem type finishes on Julia 1.14
+  and 1.15-DEV. The type parameter `CT` of `GeometricIntegrator` is bounded by `CacheDict` in
+  place of `CacheDict{PT, MT}`. With the dependent bound, the method lookup for the default
+  constructor stalled in type intersection whenever a second constructor method matched the
+  call, as the conversion of a method for partitioned problems in GeometricIntegrators does, so
+  a call that is not fully inferred hung. Julia 1.13 is not affected. The constructors build `CT`
+  as `CacheDict{PT, MT}` as before, so the concrete type of an integrator does not change; only a
+  `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a `CacheDict{PT, MT}` is
+  accepted where it was refused. The test `test/integration/inference.jl` runs the query in a
+  child process with a time limit of 120 s.
 * `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
   variables of different types, so a step of a problem whose variables differ in type, such as
   an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
