@@ -37,11 +37,7 @@ const TIME_LIMIT = 120
 
 cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $QUERY`
 proc = run(cmd; wait = false)
-deadline = time() + TIME_LIMIT
-while process_running(proc) && time() < deadline
-    sleep(0.2)
-end
-finished = !process_running(proc)
+finished = timedwait(() -> !process_running(proc), TIME_LIMIT) === :ok
 finished || kill(proc)
 wait(proc)
 
