@@ -324,13 +324,14 @@ end
 """
     solve!(run::IntegratorRun)
 
-Take the steps of `run` with [`step!`](@ref) until the run has ended, and return its solution,
-which then holds the run's `retcode` and `stats`. A run stepped by hand and then solved gives
-the solution of a run that `solve!` takes from its start. `solve!` on a run that has ended
-returns the solution and changes nothing.
+Take the steps `run.n + 1` to `n₂` of `run` with [`step!`](@ref), or until the run has ended,
+and return its solution, which then holds the run's `retcode` and `stats`. A run stepped by hand
+and then solved gives the solution of a run that `solve!` takes from its start. `solve!` on a run
+that has ended returns the solution and changes nothing.
 """
 function solve!(run::IntegratorRun)
-    while !run.done
+    for _ in (run.n + 1):run.n₂
+        run.done && break
         step!(run)
     end
     return run.solution
