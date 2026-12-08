@@ -6,6 +6,7 @@ using Test
 import GeometricSolvers
 
 using GeometricIntegratorsBase.OffsetArrays: OffsetVector
+using GeometricIntegratorsBase: init, step!, solve!, IntegratorRun
 
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
@@ -449,22 +450,48 @@ struct Raises{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
 end
 Raises(int) = Raises(int, Ref(0))
 
+# a wrapper integrator whose `integrate_step!` returns `nothing` at its third call and the inner
+# status otherwise
+struct NoStatus{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
+       GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+    calls::Base.RefValue{Int}
+end
+NoStatus(int) = NoStatus(int, Ref(0))
+
+# a wrapper integrator whose `integrate_step!` returns `1` at every call
+struct AnyValue{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
+       GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+end
+
+const Wrappers = Union{NoBracket, Raises, NoStatus, AnyValue}
+
 function takes_integrator(m)
     m.nargs == 2 || return false
     T = Base.unwrap_unionall(m.sig).parameters[2]
     T !== Any && typeintersect(T, GeometricIntegrator) !== Union{}
 end
 for s in names(GeometricIntegratorsBase; all = true, imported = true)
-    s in (:integrate_step!, :integrate!, :integrate) && continue
+    s in (:integrate_step!, :integrate!, :integrate, :init, :step!, :solve!) && continue
     isdefined(GeometricIntegratorsBase, s) || continue
     f = getfield(GeometricIntegratorsBase, s)
     f isa Function && any(takes_integrator, methods(f)) || continue
-    @eval function GeometricIntegratorsBase.$s(w::Union{NoBracket, Raises})
+    @eval function GeometricIntegratorsBase.$s(w::Wrappers)
         GeometricIntegratorsBase.$s(w.int)
     end
 end
-function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Union{NoBracket, Raises})
+function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Wrappers)
     GeometricIntegratorsBase.initial_guess!(x, h, p, w.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoStatus)
+    s = GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
+    w.calls[] += 1
+    w.calls[] == 3 ? nothing : s
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::AnyValue)
+    GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
+    return 1
 end
 function GeometricIntegratorsBase.integrate_step!(x, h, p, w::Raises)
     w.calls[] += 1
@@ -616,20 +643,352 @@ function allocations(f::F, args::A; kw...) where {F, A}
     (f(args...; kw...); @allocated f(args...; kw...))
 end
 
+nop(run, n, status) = nothing
+
+# `N` calls of `step!` on a run of the steps `1:N`. The loop runs behind a function barrier:
+# the type of the run that `init` returns is not inferred (`KNOWN_ISSUES.md` K18), and a call of
+# `step!` that is dispatched at run time boxes the status that it returns.
+function step_n!(run, N)
+    for _ in 1:N
+        step!(run)
+    end
+    return run
+end
+steps!(sol, int, N) = step_n!(init(sol, int, 1, N), N)
+
 @testset "No bytes per step" begin
-    function bytes(m, N; withrecord = false)
+    function bytes(f, m, N; kw...)
         prob = odeproblem(; timespan = (0.0, 2N * 0.1), timestep = 0.1)
         int = GeometricIntegrator(prob, m)
         sol = GeometricSolution(prob)
-        kw = withrecord ? (; record = sentinels(2N)) : (;)
-        b₁ = minimum(allocations(integrate!, (sol, int, 1, N); kw...) for _ in 1:3)
-        b₂ = minimum(allocations(integrate!, (sol, int, 1, 2N); kw...) for _ in 1:3)
+        b₁ = minimum(allocations(f, (sol, int, N); kw...) for _ in 1:3)
+        b₂ = minimum(allocations(f, (sol, int, 2N); kw...) for _ in 1:3)
         (b₁, b₂)
     end
-    for (m, withrecord) in ((ImplicitMidpoint(), false), (ImplicitMidpoint(), true), (
-        ExplicitEuler(), false))
-        b₁, b₂ = bytes(m, 50; withrecord)
+    run!(sol, int, N; kw...) = integrate!(sol, int, 1, N; kw...)
+    for (f, m, kw) in ((run!, ImplicitMidpoint(), (;)),
+        (run!, ImplicitMidpoint(), (; record = sentinels(100))),
+        (run!, ImplicitMidpoint(), (; callback = nop)),
+        (run!, ExplicitEuler(), (;)),
+        (steps!, ImplicitMidpoint(), (;)))
+        b₁, b₂ = bytes(f, m, 50; kw...)
         # 16 B is the quantum of `@allocated` on Windows, which rounds in both directions
         @test abs(b₂ - b₁) ≤ 16
+    end
+end
+
+# the states, `retcode` and `stats` of two solutions agree bitwise
+function same(a, b)
+    all(k -> isequal(a.q[k], b.q[k]), 0:ntime(a)) && a.retcode === b.retcode &&
+        a.stats === b.stats
+end
+
+# the value of `f()`, with the warnings it logs collected
+quiet(f) = Test.collect_test_logs(f; min_level = WARN)[2]
+
+const EMPTY = IntegrationStats{Float64}()
+
+# the type of a method's argument is owned by GeometricIntegratorsBase
+function owned(T)
+    T isa Type || return false
+    b = Base.unwrap_unionall(T)
+    b isa DataType && b !== Any && parentmodule(b) === GeometricIntegratorsBase
+end
+
+@testset "The names init, step! and solve!" begin
+    CS = parentmodule(GS.init)
+    for f in (:init, :step!, :solve!)
+        @test getfield(GeometricIntegratorsBase, f) === getfield(CS, f)
+        @test Base.ispublic(GeometricIntegratorsBase, f)
+        @test !Base.isexported(GeometricIntegratorsBase, f)
+        # no piracy: each method that this package adds takes a type that it owns
+        ms = [m
+              for m in methods(getfield(CS, f))
+              if parentmodule(m) === GeometricIntegratorsBase]
+        @test !isempty(ms)
+        for m in ms
+            @test any(owned, Base.unwrap_unionall(m.sig).parameters[2:end])
+        end
+    end
+    @test GS.init === GeometricIntegratorsBase.init
+    @test GS.solve! === GeometricIntegratorsBase.solve!
+    for s in (:IntegratorRun, :step_parameters)
+        @test Base.ispublic(GeometricIntegratorsBase, s)
+        @test !Base.isexported(GeometricIntegratorsBase, s)
+    end
+end
+
+@testset "init" begin
+    prob = nonlinear_pode_odeproblem()
+    int = GeometricIntegrator(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
+    sol = GeometricSolution(prob)
+    quiet(() -> integrate!(sol, int))
+    old = sol.stats
+    q5 = copy(sol.q[5])
+    @test sol.retcode === RC.MaxIters
+    @test old.nmaxiters == 10
+    @test !all(iszero, q5)
+    # each refused keyword and range leaves the fields of the earlier run
+    for (args, kw, phrase) in (
+        ((), (; on_failure = :stop), "ArgumentError: on_failure = :stop is refused: "),
+        ((), (; record = zeros(10)), "ArgumentError: record is refused: "),
+        ((0, 10), (;), "ArgumentError: n₁ must be ≥ 1"),
+        ((5, 4), (;), "ArgumentError: n₂ must be ≥ n₁"),
+        ((1, 11), (;), "ArgumentError: n₂ must be ≤ ntime(sol)"))
+        e = thrown(() -> init(sol, int, args...; kw...))
+        @test e isa ArgumentError
+        @test startswith(message(e), phrase)
+        @test sol.retcode === RC.MaxIters
+        @test sol.stats === old
+    end
+    run = init(sol, int)
+    @test run isa IntegratorRun
+    @test run.solution === sol
+    @test run.integrator === int
+    @test run.n == 0
+    @test !run.done
+    @test run.retcode === RC.Default
+    @test run.stats === EMPTY
+    @test sol.retcode === RC.Default
+    @test sol.stats === EMPTY
+    # init takes no step
+    @test sol.q[5] == q5
+    @test init(sol, int, 5, 10).n == 4
+    # init(int) builds a new solution, init(problem, method) a new integrator
+    run = init(int)
+    @test run.integrator === int
+    @test run.solution !== sol
+    @test all(iszero, run.solution.q[1])
+    run = init(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
+    @test run.integrator isa GeometricIntegrator
+    @test run.n == 0
+    @test quiet(() -> step!(run)).code == GS.MAXITERS
+end
+
+@testset "step!" begin
+    for (m, S) in ((ImplicitMidpoint(), GS.SolverStatus{Float64}), (
+        ExplicitEuler(), Nothing))
+        prob = odeproblem()
+        full = integrate(prob, m)
+        run = init(prob, m)
+        ss = [step!(run) for _ in 1:3]
+        @test all(s -> s isa S, ss)
+        S === Nothing || @test all(s -> s.code == GS.SUCCESS, ss)
+        @test run.n == 3
+        @test !run.done
+        @test run.retcode === RC.Success
+        @test run.stats.naccept == 3
+        S === Nothing ||
+            @test run.stats.nnonliniter == sum(s -> Int(s.iterations), ss)
+        # the solution keeps Default until the run ends
+        @test run.solution.retcode === RC.Default
+        @test run.solution.stats === EMPTY
+        @test all(k -> run.solution.q[k] == full.q[k], 0:3)
+        @test all(iszero, run.solution.q[4])
+        @test (@inferred step!(init(prob, m))) isa S
+    end
+    run = init(nonlinear_pode_odeproblem(), ImplicitMidpoint(); max_iterations = 1, TOL0...)
+    ss = quiet(() -> [step!(run) for _ in 1:3])
+    @test all(s -> s.code == GS.MAXITERS, ss)
+    @test run.retcode === RC.MaxIters
+    @test run.stats.nmaxiters == 3
+    @test run.stats.naccept == 3
+    @test run.solution.retcode === RC.Default
+    let run = init(osc32(), ImplicitMidpoint()), s = step!(run)
+        @test s isa GS.SolverStatus{Float32}
+        @test run.stats isa IntegrationStats{Float32}
+        @test eltype(run.solution.q[1]) === Float32
+    end
+end
+
+@testset "solve!" begin
+    for (mkprob, kw) in ((odeproblem, (;)),
+        (nonlinear_pode_odeproblem, (; max_iterations = 1, TOL0...)), (nanprob, (;)))
+        plain = quiet(() -> solve!(init(mkprob(), ImplicitMidpoint(); kw...)))
+        @test same(plain, quiet(() -> integrate(mkprob(), ImplicitMidpoint(); kw...)))
+        @test same(plain,
+            quiet(() -> integrate!(GeometricSolution(mkprob()),
+                GeometricIntegrator(mkprob(), ImplicitMidpoint(); kw...))))
+        for k in (0, 1, 3, 10)
+            run = init(mkprob(), ImplicitMidpoint(); kw...)
+            quiet(() -> foreach(_ -> run.done || step!(run), 1:k))
+            sol = quiet(() -> solve!(run))
+            @test sol === run.solution
+            @test run.done
+            @test same(sol, plain)
+        end
+        # a second solve! takes no step, calls no callback and writes no field
+        calls = Ref(0)
+        run = init(mkprob(), ImplicitMidpoint(); callback = (r, n, s) -> (calls[] += 1),
+            kw...)
+        sol = quiet(() -> solve!(run))
+        c = calls[]
+        @test c == sol.stats.naccept
+        marker = IntegrationStats{Float64}(99, 0, 0, 0, 0, 0, 0, 0, 0, 0.0)
+        sol.stats = marker
+        sol.retcode = RC.Default
+        @test solve!(run) === sol
+        @test calls[] == c
+        @test sol.stats === marker
+        @test sol.retcode === RC.Default
+    end
+    let sol = quiet(() -> solve!(init(nanprob(), ImplicitMidpoint())))
+        @test sol.retcode === RC.Unstable
+        @test sol.stats.naccept == 2
+    end
+end
+
+struct Boom <: Exception end
+
+@testset "The end of a run" begin
+    ENDED = "ArgumentError: step! is refused: the run has ended at n="
+    INTERRUPTED = "ArgumentError: step! is refused: the run was interrupted by an exception at n="
+    let run = init(odeproblem(), ImplicitMidpoint())
+        foreach(_ -> step!(run), 1:10)
+        @test run.done
+        @test run.n == 10
+        @test run.solution.retcode === RC.Success
+        @test run.solution.stats === run.stats
+        @test run.stats.naccept == 10
+        st = run.stats
+        e = thrown(() -> step!(run))
+        @test e isa ArgumentError
+        @test startswith(message(e), ENDED * "10")
+        @test run.n == 10
+        @test run.stats === st
+        @test run.solution.stats === st
+        @test run.solution.retcode === RC.Success
+    end
+    # a NONFINITE status ends the run before the copy, the NaN check after it
+    for (m, naccept) in ((ImplicitEuler(), 2), (ExplicitEuler(), 3))
+        run = init(nanprob(), m)
+        k = 0
+        quiet() do
+            while !run.done
+                step!(run)
+                k += 1
+            end
+        end
+        @test k == 3
+        @test run.n == 3
+        @test run.retcode === RC.Unstable
+        @test run.solution.retcode === RC.Unstable
+        @test run.solution.stats === run.stats
+        @test run.stats.naccept == naccept
+        @test startswith(message(thrown(() -> step!(run))), ENDED * "3")
+    end
+    # under :error the step that ends the run writes both fields, then throws
+    let run = init(nonlinear_pode_odeproblem(), ImplicitMidpoint(); on_failure = :error,
+            max_iterations = 1, TOL0...)
+        e = thrown(() -> step!(run))
+        @test e isa ErrorException
+        @test startswith(message(e), "Nonlinear solver failed at timestep n=1")
+        @test run.done
+        @test run.n == 1
+        @test run.solution.retcode === RC.MaxIters
+        @test run.solution.stats.naccept == 0
+        @test run.solution.stats.nmaxiters == 1
+        @test startswith(message(thrown(() -> step!(run))), ENDED * "1")
+    end
+    let run = init(nanprob(), ExplicitEuler(); on_failure = :error)
+        e = thrown(() -> solve!(run))
+        @test message(e) == "Solver encountered NaNs in solution at timestep n=3."
+        @test run.done
+        @test run.solution.retcode === RC.Unstable
+        @test run.solution.stats.naccept == 3
+        @test startswith(message(thrown(() -> step!(run))), ENDED * "3")
+        @test solve!(run) === run.solution
+    end
+    # an exception out of the callback interrupts the run
+    let full = integrate(odeproblem(), ImplicitMidpoint()),
+        run = init(odeproblem(), ImplicitMidpoint();
+            callback = (r, n, s) -> (n == 4 && throw(Boom()); nothing))
+
+        @test thrown(() -> solve!(run)) isa Boom
+        @test !run.done
+        @test run.n == 4
+        @test run.solution.retcode === RC.Default
+        @test run.solution.stats === EMPTY
+        @test all(k -> run.solution.q[k] == full.q[k], 0:4)
+        @test all(iszero, run.solution.q[5])
+        for f in (step!, solve!)
+            e = thrown(() -> f(run))
+            @test e isa ArgumentError
+            @test startswith(message(e), INTERRUPTED * "4")
+        end
+        @test run.n == 4
+        @test all(iszero, run.solution.q[5])
+    end
+    # an exception out of the integrator interrupts the run
+    let w = Raises(GeometricIntegrator(odeproblem(), ImplicitMidpoint())),
+        sol = GeometricSolution(odeproblem()), run = IntegratorRun(sol, w, 1, ntime(sol))
+
+        step!(run)
+        step!(run)
+        @test thrown(() -> step!(run)) isa ErrorException
+        @test startswith(message(thrown(() -> step!(run))), INTERRUPTED * "3")
+        @test w.calls[] == 3
+        @test sol.retcode === RC.Default
+        @test sol.stats === EMPTY
+    end
+end
+
+@testset "The callback" begin
+    for (mkprob, m, ns) in ((odeproblem, ImplicitMidpoint(), 1:10),
+        (odeproblem, ExplicitEuler(), 1:10),
+        (nanprob, ImplicitEuler(), 1:2),
+        (nanprob, ExplicitEuler(), 1:3))
+        seen = []
+        function cb(run, n, s)
+            push!(seen, (n, run.n, run.stats.naccept, s, copy(run.solution.q[n])))
+            return :stop
+        end
+        sol = quiet(() -> integrate(mkprob(), m; callback = cb))
+        @test [x[1] for x in seen] == collect(ns)
+        @test all(x -> x[2] == x[1] && x[3] == x[1], seen)
+        @test all(x -> isequal(x[5], sol.q[x[1]]), seen)
+        if m isa ExplicitEuler
+            @test all(x -> x[4] === nothing, seen)
+        else
+            @test all(x -> x[4] isa GS.SolverStatus{Float64} && x[4].code == GS.SUCCESS,
+                seen)
+        end
+        # the returned value changes nothing
+        @test same(sol, quiet(() -> integrate(mkprob(), m)))
+    end
+    # every route takes the keyword
+    calls = Ref(0)
+    count_calls(run, n, s) = (calls[] += 1; nothing)
+    int = GeometricIntegrator(odeproblem(), ImplicitMidpoint())
+    integrate!(GeometricSolution(odeproblem()), int; callback = count_calls)
+    integrate!(GeometricSolution(odeproblem()), int, 2, 5; callback = count_calls)
+    integrate(int; callback = count_calls)
+    @test calls[] == 24
+end
+
+@testset "The status of a step with a solver" begin
+    @testset "on_failure = :$(on_failure)" for on_failure in (:warn, :error)
+        w = NoStatus(GeometricIntegrator(odeproblem(), ImplicitMidpoint()))
+        sol = GeometricSolution(odeproblem())
+        e = thrown(() -> integrate!(sol, w; on_failure))
+        @test e isa ErrorException
+        @test startswith(message(e), "integrate_step! of ImplicitMidpoint returned a Nothing")
+        @test occursin("GeometricSolvers.SolverStatus", message(e))
+        @test w.calls[] == 3
+        @test !all(iszero, sol.q[2])
+        @test all(iszero, sol.q[3])
+        @test sol.retcode === RC.Default
+        @test sol.stats === EMPTY
+    end
+    let e = thrown(() -> integrate!(GeometricSolution(odeproblem()),
+            AnyValue(GeometricIntegrator(odeproblem(), ImplicitMidpoint()))))
+        @test startswith(message(e), "integrate_step! of ImplicitMidpoint returned a Int64")
+    end
+    # an integrator without a solver may return any value: it is no status
+    let sol = GeometricSolution(odeproblem())
+        integrate!(sol, AnyValue(GeometricIntegrator(odeproblem(), ExplicitEuler())))
+        @test sol.retcode === RC.Success
+        @test sol.stats.naccept == 10
+        @test same(sol, integrate(odeproblem(), ExplicitEuler()))
     end
 end
