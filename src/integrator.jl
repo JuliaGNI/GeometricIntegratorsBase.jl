@@ -112,42 +112,104 @@ initial_guess!(sol, history, params, ::GeometricIntegrator) = nothing
 
 """
 ```julia
-integrate(problem, method; on_failure = :warn, record = nothing, kwargs...)
+init(solution, integrator::GeometricIntegrator, n₁ = 1, n₂ = ntime(solution);
+    on_failure = :warn, record = nothing, callback = nothing, kwargs...)
+init(integrator::GeometricIntegrator; on_failure = :warn, record = nothing,
+    callback = nothing, kwargs...)
+init(problem, method::GeometricMethod; on_failure = :warn, record = nothing,
+    callback = nothing, kwargs...)
+```
+
+Return a new [`IntegratorRun`](@ref) of `integrator` over the steps `n₁:n₂` into `solution`,
+before its first step: `n == n₁ - 1`, `done == false`, `retcode` is
+`GeometricSolutions.ReturnCode.Default` and `stats` is empty. `init(integrator)` builds a new
+solution of the integrator's problem, and `init(problem, method)` builds a `GeometricIntegrator`
+of `method` for `problem` with the keywords `kwargs`.
+
+`on_failure`, `record` and `callback` are those of `integrate!`. `init` checks the range, and
+the values of `on_failure` and `record`, and raises the `ArgumentError` of `integrate!` before it
+writes anything; it then sets the solution's `retcode` to `Default` and its `stats` to empty
+stats, and builds the solution step with the other keywords. It takes no step.
+"""
+function init(sol::GeometricSolution, int::GeometricIntegrator, n₁::Int = 1,
+        n₂::Int = ntime(sol); kwargs...)
+    IntegratorRun(sol, int, n₁, n₂; kwargs...)
+end
+
+init(int::GeometricIntegrator; kwargs...) = init(Solution(problem(int)), int; kwargs...)
+
+function init(problem::AbstractProblem, method::GeometricMethod;
+        on_failure = :warn, record = nothing, callback = nothing, kwargs...)
+    init(GeometricIntegrator(problem, method; kwargs...); on_failure, record, callback)
+end
+
+"""
+```julia
+integrate(problem, method; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
 integrate(ensemble::EnsembleProblem, method; on_failure = :warn, kwargs...)
-integrate(integrator; on_failure = :warn, record = nothing, kwargs...)
+integrate(integrator; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
 ```
 
 Build a `GeometricIntegrator` of `method` for `problem` with the keywords `kwargs`, integrate
-every time step, and return the solution. `on_failure` and `record` are those of `integrate!`,
-which writes the fields `retcode` and `stats` of the solution. `integrate(integrator)` builds a
-solution of the integrator's problem and passes all its keywords to `integrate!`.
+every time step, and return the solution: `solve!(init(problem, method; …))`. `on_failure`,
+`record` and `callback` are those of `integrate!`, which writes the fields `retcode` and `stats`
+of the solution. `integrate(integrator)` builds a solution of the integrator's problem and
+passes all its keywords to `integrate!`.
 
-An ensemble builds one integrator per member and integrates each member into its own solution,
-which holds its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as
-`integrate!` does: a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the
-next member runs, and the warnings back off per member; with `:error`, the first failure throws.
-An ensemble takes no record.
+An ensemble builds one integrator, from its first member and the keywords `kwargs`, and
+integrates each member into its own solution with a view of that integrator: the view shares
+the caches and the solver, and carries the member's problem, so the step's parameters, the
+initial guess, the extrapolations and the vector fields are the member's. Each solution holds
+its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as `integrate!` does:
+a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the next member runs,
+and the warnings back off per member; with `:error`, the first failure throws.
+
+An ensemble takes no record and no callback, and its members share one problem type and the
+axes of the initial state; anything else raises an `ArgumentError` before the first step of any
+member.
 """
-function integrate(problem::AbstractProblem, method::GeometricMethod;
-        on_failure = :warn, record = nothing, kwargs...)
-    integrator = GeometricIntegrator(problem, method; kwargs...)
-    integrate(integrator; on_failure, record)
+function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
+    solve!(init(problem, method; kwargs...))
 end
 
-function integrate(problems::EnsembleProblem, method::GeometricMethod;
-        on_failure = :warn, record = nothing, kwargs...)
+function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
+        on_failure = :warn, record = nothing, callback = nothing, kwargs...)
     check_on_failure(on_failure)
     record === nothing ||
         throw(ArgumentError("record is refused: an ensemble takes no record"))
+    callback === nothing ||
+        throw(ArgumentError("callback is refused: an ensemble takes no callback"))
+    check_members(problems)
 
     solutions = Solution(problems)
+    int = GeometricIntegrator(problem(problems, 1), integratormethod; kwargs...)
 
-    for (problem, solution) in zip(problems, solutions)
-        integrator = GeometricIntegrator(problem, method; kwargs...)
-        integrate!(solution, integrator; on_failure)
+    for (member, solution) in zip(problems, solutions)
+        memberint = GeometricIntegrator(
+            member, method(int), caches(int), solver(int), iguess(int))
+        solve!(IntegratorRun(solution, memberint, 1, ntime(solution); on_failure))
     end
 
     return solutions
+end
+
+# The members of an ensemble share one integrator, and so its caches and the type of its solver:
+# each member has the first member's problem type and the axes of its initial state.
+function check_members(problems::EnsembleProblem)
+    member₁ = problem(problems, 1)
+    axes₁ = map(axes, initial_conditions(member₁))
+    for (i, member) in enumerate(problems)
+        typeof(member) === typeof(member₁) ||
+            throw(ArgumentError("the members of an ensemble share one integrator: member " *
+                                "$(i) has the problem type $(typeof(member)), member 1 " *
+                                "$(typeof(member₁))"))
+        map(axes, initial_conditions(member)) == axes₁ ||
+            throw(ArgumentError("the members of an ensemble share one integrator: the " *
+                                "initial state of member $(i) has the axes " *
+                                "$(map(axes, initial_conditions(member))), that of member 1 " *
+                                "$(axes₁)"))
+    end
+    return nothing
 end
 
 """
@@ -156,8 +218,8 @@ Performs one integration step of an integrator.
 The generic step of an integrator with a solver calls `solve_step!`, then
 `update!(sol, params, nlsolution(int), int)`, and returns the status of the solve. A method
 that defines its own `integrate_step!` and solves returns the `GeometricSolvers.SolverStatus`
-of `solve_step!`: `integrate!` reads any other return value as no status, so a failed solve
-would then go unreported.
+of `solve_step!`: for an integrator with a solver, `integrate!` raises an `ErrorException` on any
+other return value, so that a failed solve cannot go unreported.
 """
 function integrate_step! end
 
