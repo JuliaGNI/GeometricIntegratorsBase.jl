@@ -102,41 +102,32 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 - **kind:** not verified
 - **found:** 2026-08-15
 
-### K10 · `CacheDict.caches` has the abstract value type `Cache` — open, by decision
+### K10 · `CacheDict.caches`, the store of the data types other than the working type, has the abstract value type `Cache` — open, by decision
 
-- **location:** `src/cache.jl:36`
+- **location:** `src/cache.jl:49`
 - **evidence:**
 
-  `CacheDict` holds one integrator cache per data type and thread, in a
-  `Dict{UInt64, Cache}` keyed by `hash(Threads.threadid(), hash(ST))` (`src/cache.jl:33-50`, at
-  `d11c22b`). `getindex` fills an entry on first use with `Cache{ST}(problem, method)`
-  (`src/cache.jl:48`) and reads it back as a `Cache` (`src/cache.jl:46`). A read is concrete only
-  through the typeassert `::CacheType(ST, problem, method)` (`src/cache.jl:49`), whose type is
-  computed from the arguments; `updateall!` (`src/cache.jl:52-56`) calls `update!` on each entry by
-  dynamic dispatch. The census script `concrete-fields.jl` (every field concrete up to type
-  variables; Julia 1.13) reports:
+  `CacheDict` holds the cache of `datatype(problem)` in the field `cache`, of its concrete type,
+  and the cache of every other data type, such as the dual type of the default Jacobian, in
+  `caches`, a `Dict{DataType, Cache}` keyed by the type (`src/cache.jl:45-56`). `getindex` fills
+  an entry of `caches` on its first lookup with `Cache{ST}(problem, method)` and reads it back as
+  a `Cache`; such a read is concrete only through the typeassert
+  `::CacheType(ST, problem, method)`, whose type is computed from the arguments, and
+  `updateall!` calls `update!` on each entry by dynamic dispatch. The census script
+  `concrete-fields.jl` (every field concrete up to type variables; Julia 1.13.4) reports:
 
   ```
-  GeometricIntegratorsBase.CacheDict.caches::Dict{UInt64, GeometricIntegratorsBase.Cache}
+  GeometricIntegratorsBase.CacheDict.caches::Dict{DataType, GeometricIntegratorsBase.Cache}
   ```
 
-  Reproducer, in a session with the package loaded (Julia 1.13.3):
-
-  ```julia
-  julia> fieldtype(GeometricIntegratorsBase.CacheDict, :caches)
-  Dict{UInt64, Cache}
-
-  julia> isabstracttype(GeometricIntegratorsBase.Cache)
-  true
-  ```
-
-  The census has no exemption, so it flags a heterogeneous cache like this one. A fix in outline:
-  hold the cache of `datatype(problem)` in a concretely typed field, for example through a type
-  parameter or a `Dict` whose value type is `CacheType(datatype(problem), problem, method)`, and
-  the caches of the other data types in a separate store. That is a design decision, so the field
-  stays as it is for now. VlasovMethods has the same pattern in its own `CacheDict`.
+  A typed field for the dual cache would close it, but the dual type
+  `Dual{Tag{typeof(residual!), T}, T, N}` carries the chunk size `N` that GeometricSolvers picks
+  from the system size at run time, so such a field copies that choice of GeometricSolvers into
+  this package; the store stays a `Dict` by that decision. VlasovMethods has the same pattern in
+  its own `CacheDict`.
 - **kind:** defect
-- **found:** 2026-11-09
+- **found:** 2026-11-09; the store of the other types is the form that the redesign of the
+  solver interface decided for 0.8 (no typed field for the dual cache)
 
 ### K17 · `scripts/verify_shared_generics.jl` cannot load the registered GeometricIntegrators against 0.8 — open
 
@@ -159,8 +150,15 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   `Base.return_types(p -> GeometricIntegrator(p, ImplicitMidpoint()), (typeof(odeproblem()),))`
   is not a concrete type; for `ExplicitEuler()` it is. The causes are `GeometricSolvers.init`,
   whose ForwardDiff chunk size depends on a length known at run time, and `SolutionStep`. The cost
-  falls on the construction only: the steps run behind the function barrier of
-  `integrate(integrator)`, and their status is inferred.
+  falls on the construction, and on a run of `init`, whose type holds the type of the solution
+  step and so is not inferred either. `solve!`, `integrate!` and `integrate` take the steps
+  behind the function barrier of `solve!(run)`, and the status of a step is inferred there. A
+  caller that calls `step!` on the run in the function that called `init` dispatches each call
+  at run time, and the returned status is boxed: such a loop over the steps 1:N of the
+  oscillator of `test/helpers/harmonic_oscillator.jl` with `ImplicitMidpoint()` allocated
+  21 840 B at N = 50 and 25 840 B at N = 100 (80 B per step; Julia 1.13.4); the same loop behind
+  a function barrier that takes the run allocates the same bytes at both N
+  (`test/integrate.jl`, "No bytes per step").
 - **kind:** found late
 - **found:** 2026-12-05
 
