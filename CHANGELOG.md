@@ -19,8 +19,8 @@ so that a compat-only bump can be told apart from an interface change.
   a call that is not fully inferred hung. Julia 1.13 is not affected. The constructors build `CT`
   as `CacheDict{PT, MT}` as before, so the concrete type of an integrator does not change; only a
   `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a `CacheDict{PT, MT}` is
-  accepted where it was refused. The test `test/integration/inference.jl` runs the query in a
-  child process with a time limit of 120 s.
+  accepted where it was refused. A test in `test/integrator.jl` checks that `CT` is bounded by
+  `CacheDict`.
 
 
 ## 0.7.5

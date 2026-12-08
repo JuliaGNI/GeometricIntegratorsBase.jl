@@ -91,3 +91,12 @@ sol_breakdown = @test_logs (:warn, r"Nonlinear solver failed at timestep n=4") m
 # values rather than `isfinite`, because the zeros left behind by an early `break` are finite too:
 # implicit Euler on q̇ = q gives qₙ₊₁ = qₙ / (1 - h)
 @test all(n -> sol_breakdown.q[n] ≈ [1 / (1 - 0.1)^n, 0.0], 0:3)
+
+# The parameter `CT` is bounded by `CacheDict`, not by the dependent `CacheDict{PT, MT}`. With
+# the dependent bound, inference of `integrate(::AbstractProblem, method)` on Julia 1.14 does not
+# finish when a second constructor method of `GeometricIntegrator` matches the call.
+@testset "Bound of the cache parameter" begin
+    params = Base.unwrap_unionall(GeometricIntegrator).parameters
+    CT = only(filter(p -> p.name === :CT, collect(params)))
+    @test CT.ub === GeometricIntegratorsBase.CacheDict
+end
