@@ -220,7 +220,8 @@ end
     @test opt32 isa GS.Options{Float32}
     @test opt32.f_abstol == 8eps(Float32)
 
-    # a key that GeometricSolvers shares passes unchanged, the others keep their defaults
+    # a key that GeometricSolvers shares passes unchanged; a key not passed keeps the
+    # value of default_options, so f_reltol stays 0
     opt = solver(GeometricIntegrator(odeproblem(), ImplicitMidpoint();
         f_abstol = 0.0, max_iterations = 7, max_stalls = 3)).options
     @test opt.f_abstol == 0
