@@ -130,6 +130,9 @@ of `method` for `problem` with the keywords `kwargs`.
 the values of `on_failure` and `record`, and raises the `ArgumentError` of `integrate!` before it
 writes anything; it then sets the solution's `retcode` to `Default` and its `stats` to empty
 stats, and builds the solution step with the other keywords. It takes no step.
+
+`init` on an `EnsembleProblem` raises an `ArgumentError`: an ensemble has no single run, and
+`integrate(ensemble, method)` integrates its members.
 """
 function init(sol::GeometricSolution, int::GeometricIntegrator, n₁::Int = 1,
         n₂::Int = ntime(sol); kwargs...)
@@ -141,6 +144,11 @@ init(int::GeometricIntegrator; kwargs...) = init(Solution(problem(int)), int; kw
 function init(problem::AbstractProblem, method::GeometricMethod;
         on_failure = :warn, record = nothing, callback = nothing, kwargs...)
     init(GeometricIntegrator(problem, method; kwargs...); on_failure, record, callback)
+end
+
+function init(::EnsembleProblem, ::GeometricMethod; kwargs...)
+    throw(ArgumentError("init is refused: an ensemble has no single run; " *
+                        "integrate(ensemble, method) integrates its members"))
 end
 
 """
@@ -179,12 +187,14 @@ function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
         throw(ArgumentError("record is refused: an ensemble takes no record"))
     callback === nothing ||
         throw(ArgumentError("callback is refused: an ensemble takes no callback"))
-    check_members(problems)
+    # each member's problem is built once: `EnsembleProblem` builds it at each access
+    members = collect(problems)
+    check_members(members)
 
     solutions = Solution(problems)
-    int = GeometricIntegrator(problem(problems, 1), integratormethod; kwargs...)
+    int = GeometricIntegrator(first(members), integratormethod; kwargs...)
 
-    for (member, solution) in zip(problems, solutions)
+    for (member, solution) in zip(members, solutions)
         memberint = GeometricIntegrator(
             member, method(int), caches(int), solver(int), iguess(int))
         solve!(IntegratorRun(solution, memberint, 1, ntime(solution); on_failure))
@@ -195,10 +205,10 @@ end
 
 # The members of an ensemble share one integrator, and so its caches and the type of its solver:
 # each member has the first member's problem type and the axes of its initial state.
-function check_members(problems::EnsembleProblem)
-    member₁ = problem(problems, 1)
+function check_members(members::AbstractVector)
+    member₁ = first(members)
     axes₁ = map(axes, initial_conditions(member₁))
-    for (i, member) in enumerate(problems)
+    for (i, member) in enumerate(members)
         typeof(member) === typeof(member₁) ||
             throw(ArgumentError("the members of an ensemble share one integrator: member " *
                                 "$(i) has the problem type $(typeof(member)), member 1 " *

@@ -45,10 +45,15 @@ step_status(result::GeometricSolvers.SolverStatus, ::AbstractIntegrator) = resul
 
 function step_status(result, int::AbstractIntegrator)
     hassolver(int) &&
-        error("integrate_step! of $(nameof(typeof(method(int)))) returned a " *
+        error("integrate_step! of $(stepname(int)) returned a " *
               "$(typeof(result)): a step with a solver returns the " *
               "GeometricSolvers.SolverStatus of its solve.")
     return nothing
+end
+
+# The name of the method of an integrator, or of its type where no method of `method` applies.
+function stepname(int::AbstractIntegrator)
+    applicable(method, int) ? nameof(typeof(method(int))) : nameof(typeof(int))
 end
 
 hassolver(int::AbstractIntegrator) = applicable(solver, int) && solver(int) !== nothing
@@ -242,8 +247,18 @@ function IntegratorRun(sol::GeometricSolution, int::AbstractIntegrator, n₁::In
     # copy initial condition from solution to solutionstep and initialize
     solstep = solutionstep(int, sol[n₁ - 1]; kwargs...)
 
-    IntegratorRun(sol, int, solstep, record, callback, n₂, on_failure, n₁ - 1,
-        GeometricSolutions.ReturnCode.Default, IntegrationStats{R}(), 0, false, false)
+    new_run(sol, int, solstep, record, callback, n₁, n₂, on_failure)
+end
+
+# The constructor of the run calls this method with a `solstep` whose type is known only at run
+# time (`KNOWN_ISSUES.md` K18). The method names every type parameter of the run, so that the
+# call does not compute them from the arguments at each run.
+function new_run(sol::SolT, int::IntT, solstep::StepT, record::RecT, callback::CbT,
+        n₁::Int, n₂::Int, on_failure::Symbol) where {SolT, IntT, StepT, RecT, CbT}
+    R = statstype(sol)
+    IntegratorRun{SolT, IntT, StepT, RecT, CbT, R}(sol, int, solstep, record, callback, n₂,
+        on_failure, n₁ - 1, GeometricSolutions.ReturnCode.Default, IntegrationStats{R}(), 0,
+        false, false)
 end
 
 """
@@ -266,8 +281,7 @@ of a step, from the integrator, the vector field or the callback, leaves the sol
 `ArgumentError`.
 """
 function step!(run::IntegratorRun)
-    run.interrupted && throw(ArgumentError(
-        "step! is refused: the run was interrupted by an exception at n=$(run.n)"))
+    check_interrupted(run)
     run.done && throw(ArgumentError("step! is refused: the run has ended at n=$(run.n)"))
     run.interrupted = true
 
@@ -310,6 +324,13 @@ function step!(run::IntegratorRun)
     return status
 end
 
+# A run that an exception interrupted takes no further step.
+function check_interrupted(run::IntegratorRun)
+    run.interrupted && throw(ArgumentError(
+        "step! is refused: the run was interrupted by an exception at n=$(run.n)"))
+    return nothing
+end
+
 # The end of a run: write `retcode` and `stats` into the solution, then throw `msg` where it is
 # not `nothing`.
 function end_run!(run::IntegratorRun, status, msg)
@@ -327,9 +348,11 @@ end
 Take the steps `run.n + 1` to `n₂` of `run` with [`step!`](@ref), or until the run has ended,
 and return its solution, which then holds the run's `retcode` and `stats`. A run stepped by hand
 and then solved gives the solution of a run that `solve!` takes from its start. `solve!` on a run
-that has ended returns the solution and changes nothing.
+that has ended returns the solution and changes nothing. `solve!` on a run that an exception
+interrupted raises the `ArgumentError` of `step!`.
 """
 function solve!(run::IntegratorRun)
+    check_interrupted(run)
     for _ in (run.n + 1):run.n₂
         run.done && break
         step!(run)
