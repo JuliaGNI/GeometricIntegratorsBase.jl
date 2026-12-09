@@ -465,6 +465,13 @@ struct AnyValue{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
     int::I
 end
 
+# a wrapper integrator with a solver and no method of `method`, whose `integrate_step!` returns
+# `1` at every call
+struct NoMethod{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
+       GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+end
+
 const Wrappers = Union{NoBracket, Raises, NoStatus, AnyValue}
 
 function takes_integrator(m)
@@ -480,9 +487,17 @@ for s in names(GeometricIntegratorsBase; all = true, imported = true)
     @eval function GeometricIntegratorsBase.$s(w::Wrappers)
         GeometricIntegratorsBase.$s(w.int)
     end
+    s in (:method, :stepname) && continue
+    @eval function GeometricIntegratorsBase.$s(w::NoMethod)
+        GeometricIntegratorsBase.$s(w.int)
+    end
 end
-function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Wrappers)
+function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Union{Wrappers, NoMethod})
     GeometricIntegratorsBase.initial_guess!(x, h, p, w.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoMethod)
+    GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
+    return 1
 end
 function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoStatus)
     s = GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
@@ -919,6 +934,23 @@ struct Boom <: Exception end
         @test run.n == 4
         @test all(iszero, run.solution.q[5])
     end
+    # an exception at the last step interrupts the run too: in a run of the steps 1:10, and in
+    # a run of the one step 4
+    for (n₁, n₂) in ((1, 10), (4, 4))
+        sol = GeometricSolution(odeproblem())
+        run = init(sol, GeometricIntegrator(odeproblem(), ImplicitMidpoint()), n₁, n₂;
+            callback = (r, n, s) -> (n == n₂ && throw(Boom()); nothing))
+        @test thrown(() -> solve!(run)) isa Boom
+        @test !run.done
+        @test run.n == n₂
+        for f in (step!, solve!)
+            e = thrown(() -> f(run))
+            @test e isa ArgumentError
+            @test startswith(message(e), INTERRUPTED * string(n₂))
+        end
+        @test sol.retcode === RC.Default
+        @test sol.stats === EMPTY
+    end
     # an exception out of the integrator interrupts the run
     let w = Raises(GeometricIntegrator(odeproblem(), ImplicitMidpoint())),
         sol = GeometricSolution(odeproblem()), run = IntegratorRun(sol, w, 1, ntime(sol))
@@ -983,6 +1015,16 @@ end
     let e = thrown(() -> integrate!(GeometricSolution(odeproblem()),
             AnyValue(GeometricIntegrator(odeproblem(), ImplicitMidpoint()))))
         @test startswith(message(e), "integrate_step! of ImplicitMidpoint returned a Int64")
+    end
+    # an integrator with no method of `method` is named by its type; `solutionstep` takes the
+    # method, so the step runs on a solution step of the inner integrator
+    let int = GeometricIntegrator(odeproblem(), ImplicitMidpoint()), w = NoMethod(int),
+        solstep = GeometricIntegratorsBase.solutionstep(int, GeometricSolution(odeproblem())[0]),
+        e = thrown(() -> integrate!(solstep, w))
+
+        @test !applicable(GeometricIntegratorsBase.method, w)
+        @test e isa ErrorException
+        @test startswith(message(e), "integrate_step! of NoMethod returned a Int64")
     end
     # an integrator without a solver may return any value: it is no status
     let sol = GeometricSolution(odeproblem())

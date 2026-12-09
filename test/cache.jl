@@ -82,6 +82,8 @@ allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
     # the type is a constant of the call, as in a residual
     @test allocations(i -> cache(i, Float64), (int,)) == 0
     @test allocations(cache, (int,)) == 0
+    # the control: the barrier sees an allocation
+    @test allocations(collect, (1:4,)) > 0
     @test isempty(cd.caches)
     # the first run adds the cache of the dual type of the default Jacobian, a second run none
     integrate(int)

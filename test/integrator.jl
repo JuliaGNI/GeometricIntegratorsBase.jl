@@ -192,7 +192,7 @@ const SHARE = "ArgumentError: the members of an ensemble share one integrator: "
     end
 end
 
-@testset "An ensemble refuses record and callback" begin
+@testset "An ensemble refuses record, callback and init" begin
     for (kw, phrase) in (
         ((; record = Vector{GeometricSolvers.SolverStatus{Float64}}(undef, 10)),
         "ArgumentError: record is refused: "),
@@ -202,6 +202,10 @@ end
         @test startswith(message(e), phrase)
         @test occursin("ensemble", message(e))
     end
+    # an ensemble has no single run
+    e = thrown(() -> GeometricIntegratorsBase.init(ensk(), ImplicitMidpoint()))
+    @test e isa ArgumentError
+    @test startswith(message(e), "ArgumentError: init is refused: an ensemble")
 end
 
 # an integrator per member, the form that an ensemble does not take
