@@ -156,7 +156,7 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   caller that calls `step!` on the run in the function that called `init` dispatches each call
   at run time, and the returned status is boxed: such a loop over the steps 1:N of the
   oscillator of `test/helpers/harmonic_oscillator.jl` with `ImplicitMidpoint()` allocated
-  21 840 B at N = 50 and 25 840 B at N = 100 (80 B per step; Julia 1.13.4); the same loop behind
+  4000 B more at N = 100 than at N = 50 (80 B per step; Julia 1.13.4); the same loop behind
   a function barrier that takes the run allocates the same bytes at both N
   (`test/integrate.jl`, "No bytes per step").
 - **kind:** found late
