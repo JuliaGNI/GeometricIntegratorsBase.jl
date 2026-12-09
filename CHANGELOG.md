@@ -158,10 +158,12 @@ so that a compat-only bump can be told apart from an interface change.
   an integrator without a solver; the run's `retcode` and `stats` hold the outcome of the steps
   taken so far, and the solution receives both from the step that ends the run. `step!` on a run
   that has ended raises an `ArgumentError` that starts
-  `step! is refused: the run has ended at n=`, and on a run that an exception interrupted one that
-  starts `step! is refused: the run was interrupted by an exception at n=`. `solve!(run)` takes the
-  remaining steps and returns the solution: a run stepped by hand and then solved gives the
-  solution of a plain `solve!`, and `solve!` on a run that has ended changes nothing.
+  `step! is refused: the run has ended at n=`; `step!` and `solve!` on a run that an exception
+  interrupted raise one that starts `step! is refused: the run was interrupted by an exception at
+  n=`, also where the exception came at the last step. `solve!(run)` takes the remaining steps and
+  returns the solution: a run stepped by hand and then solved gives the solution of a plain
+  `solve!`, and `solve!` on a run that has ended changes nothing. `init` on an `EnsembleProblem`
+  raises an `ArgumentError`: an ensemble has no single run, and `integrate` integrates it.
 * `callback` is a keyword of `init`, `integrate!` and `integrate` for a problem or an integrator,
   `nothing` by default. A value is called as `callback(run, n, status)` once for each step `n`
   that the run copies into the solution, after the copy and the counters and before the `NaN`
