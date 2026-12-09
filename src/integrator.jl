@@ -197,7 +197,7 @@ function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
     for (member, solution) in zip(members, solutions)
         memberint = GeometricIntegrator(
             member, method(int), caches(int), solver(int), iguess(int))
-        solve!(IntegratorRun(solution, memberint, 1, ntime(solution); on_failure))
+        solve!(init(solution, memberint; on_failure))
     end
 
     return solutions
