@@ -87,7 +87,11 @@ so that a compat-only bump can be told apart from an interface change.
   parameters of two types and `ODEEnsemble` from initial states of two element types, or with
   initial states of other axes, raises an `ArgumentError` that starts
   `the members of an ensemble share one integrator: ` before the first step of any member. An
-  ensemble refuses `callback` with an `ArgumentError`, as it refuses `record`.
+  ensemble refuses `callback` with an `ArgumentError`, as it refuses `record`. `initmethod` runs
+  once, for the first member, where it ran once per member: a method whose `initmethod` stores
+  member data, such as a parameter, in the method it returns integrates every member with the
+  first member's data. No method of this package does so; the docstring of `integrate` states
+  the restriction.
 * `CacheDict` has the type parameters `PT, MT, CT` and the fields `problem`, `method`, `cache` and
   `caches`. The cache of `datatype(problem)` is built at construction and held in the field
   `cache`, of its concrete type: `cache(int)` and `cache(int, datatype(problem(int)))` read it
