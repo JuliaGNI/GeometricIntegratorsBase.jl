@@ -24,14 +24,20 @@ arrives here as a `DIRK` with `solversize == 2`, `RadauIIA(2)` as an `IRK` with 
   tighter rather than looser. The floor is 8 and not 2 because the smallest solver systems are
   genuinely tiny: at `2eps ≈ 4.4e-16` the `DIRK` case above sits below its own round-off floor
   and stagnates, whereas `8eps ≈ 1.78e-15` clears every floor measured downstream.
+* `f_reltol = zero(datatype(problem))` — GeometricSolvers stops a solve once the residual norm is
+  at most `max(f_abstol, f_reltol * fnorm₀)`, with `fnorm₀` the residual norm of the initial
+  guess. At its default, `√eps`, the relative bound lies above an `f_abstol` of `8eps` unless
+  `fnorm₀` is below about 1.2e-7, so the relative test can end a solve long before `f_abstol`
+  does: in the integrators of GeometricIntegrators, Newton then stops after about two iterations
+  near a residual norm of 1e-12, and the solutions miss their accuracy bounds. With
+  `f_reltol = 0`, `f_abstol` alone ends a solve.
 
 A key that neither the caller nor `default_options` sets keeps the default of GeometricSolvers,
-such as `max_iterations = 100`, `f_reltol = √eps` and `max_stalls = 2`. An `f_abstol` that is no
-non-negative number is refused with an `ArgumentError`. An option of SimpleSolvers that
-GeometricSolvers does not share, such as `linesearch` or `f_stall_window`, is refused with an
-`ArgumentError` that names its replacement; any other key passes to `GeometricSolvers.Options`,
-which raises a `MethodError` on a key it does not know. Options are ignored when the solver is
-`nothing`.
+such as `max_iterations = 100` and `max_stalls = 2`. An `f_abstol` that is no non-negative number
+is refused with an `ArgumentError`. An option of SimpleSolvers that GeometricSolvers does not
+share, such as `linesearch` or `f_stall_window`, is refused with an `ArgumentError` that names its
+replacement; any other key passes to `GeometricSolvers.Options`, which raises a `MethodError` on a
+key it does not know. Options are ignored when the solver is `nothing`.
 
 Overriding this is how a downstream family of methods changes solver options in one place rather
 than at every call site.
@@ -39,7 +45,8 @@ than at every call site.
 function default_options(method::GeometricMethod, problem::GeometricProblem)
     (
         min_iterations = 1,
-        f_abstol = max(8, solversize(method, problem)) * eps(datatype(problem))
+        f_abstol = max(8, solversize(method, problem)) * eps(datatype(problem)),
+        f_reltol = zero(datatype(problem))
     )
 end
 

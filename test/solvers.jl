@@ -46,9 +46,12 @@ const SOLVERS = [
         GS.LeftPreconditioned(GS.Picard(; damping = 0.5), GS.Newton())
 ]
 
-# Agreement with the default solver, `Newton()`. The two solvers with an exact Jacobian stop on the
-# same `f_abstol`, at a few ulp of each other. The other three stop at GeometricSolvers' default
-# `f_reltol = √eps(Float64) ≈ 1.5e-8` relative to the initial residual, so they agree to 1e-8.
+# Agreement with the default solver, `Newton()`. With the default `f_reltol = 0`, the residual test
+# of each of the five solvers is the sized `f_abstol` alone. The two with an exact Jacobian take the
+# bound 1e-12.
+# The other three (`AutoFiniteDiff`, `Fallback`, `LeftPreconditioned`) end each step with `SUCCESS`
+# at a residual norm of at most 1.8e-15, and differ from `Newton()` by at most 1.1e-15 in `q`; their
+# bound of 1e-8 is looser than that.
 const TOL = Dict("Newton()" => 1e-12, "Newton(; jacobian = AutoForwardDiff())" => 1e-12,
     "Newton(; jacobian = AutoFiniteDiff())" => 1e-8, "Fallback(Anderson(4), Newton())" =>
         1e-8,
@@ -201,7 +204,7 @@ end
     end
 
     @test default_options(ImplicitMidpoint(), odeproblem()) ==
-          (min_iterations = 1, f_abstol = 8eps(Float64))
+          (min_iterations = 1, f_abstol = 8eps(Float64), f_reltol = 0.0)
 
     # `f_abstol` scales with the size of the system, from a floor of 8
     lin10_v(v, t, q, params) = (v .= -0.5 .* q; nothing)
@@ -217,14 +220,39 @@ end
     @test opt32 isa GS.Options{Float32}
     @test opt32.f_abstol == 8eps(Float32)
 
-    # a key that GeometricSolvers shares passes unchanged, the others keep their defaults
+    # a key that GeometricSolvers shares passes unchanged; a key not passed keeps the
+    # value of default_options, so f_reltol stays 0
     opt = solver(GeometricIntegrator(odeproblem(), ImplicitMidpoint();
         f_abstol = 0.0, max_iterations = 7, max_stalls = 3)).options
     @test opt.f_abstol == 0
     @test opt.max_iterations == 7
     @test opt.max_stalls == 3
     @test opt.min_iterations == 1
-    @test opt.f_reltol == sqrt(eps(Float64))
+    @test opt.f_reltol == 0
+end
+
+@testset "The default f_reltol" begin
+    problems = (
+        Float32 => odeproblem(Float32.(HarmonicOscillator.x₀)),
+        Float64 => odeproblem(),
+        BigFloat => odeproblem(BigFloat.(HarmonicOscillator.x₀); timestep = big(0.1),
+            timespan = (big(0.0), big(1.0))))
+
+    for (T, prob) in problems
+        # `default_options` itself, since the solver converts its options to `T`
+        r = get(default_options(ImplicitMidpoint(), prob), :f_reltol, nothing)
+        @test typeof(r) === T
+        @test iszero(r)
+
+        opt = solver(GeometricIntegrator(prob, ImplicitMidpoint())).options
+        @test opt isa GS.Options{T}
+        @test iszero(opt.f_reltol)
+
+        # the caller's `f_reltol` wins over the default
+        opt = solver(GeometricIntegrator(prob, ImplicitMidpoint(); f_reltol = 1e-3)).options
+        @test opt.f_reltol == T(1e-3)
+        @test typeof(opt.f_reltol) === T
+    end
 end
 
 # the messages the constructor refuses with, taken from one call each
