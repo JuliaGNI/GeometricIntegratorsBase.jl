@@ -45,11 +45,15 @@ so that a compat-only bump can be told apart from an interface change.
 * `issolvermethod`, `default_linesearch`, `DEFAULT_F_STALL_WINDOW` and the export of `NoSolver`
   are removed. `cache`, `method` and `initialize!` are functions of this package, no longer
   SimpleSolvers' functions.
-* `default_options` gives `min_iterations = 1` and the sized `f_abstol`; `f_stall_window` is no
-  longer one of them. The options build `GeometricSolvers.Options`, and a key that GeometricSolvers
-  shares (`f_abstol`, `f_reltol`, `x_abstol`, `x_reltol`, `min_iterations`, `max_iterations`,
-  `max_stalls`) passes unchanged. Each option of SimpleSolvers 0.14 that GeometricSolvers does not
-  share raises an `ArgumentError` that names its replacement:
+* `default_options` gives `min_iterations = 1`, the sized `f_abstol` and `f_reltol = 0` (a zero
+  of the problem's data type); `f_stall_window` is no longer one of them. At GeometricSolvers'
+  default `f_reltol = √eps`, the test relative to the initial residual could end a solve long
+  before `f_abstol` did, and the integrators of GeometricIntegrators stopped Newton near a
+  residual norm of 1e-12 and missed their accuracy bounds; with `f_reltol = 0`, `f_abstol` alone
+  ends a solve. A caller's `f_reltol` still wins. The options build `GeometricSolvers.Options`,
+  and a key that GeometricSolvers shares (`f_abstol`, `f_reltol`, `x_abstol`, `x_reltol`,
+  `min_iterations`, `max_iterations`, `max_stalls`) passes unchanged. Each option of SimpleSolvers
+  0.14 that GeometricSolvers does not share raises an `ArgumentError` that names its replacement:
 
   | option | replacement |
   |:--|:--|
