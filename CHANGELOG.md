@@ -84,17 +84,19 @@ so that a compat-only bump can be told apart from an interface change.
 * `integrate(ensemble::EnsembleProblem, method)` builds one `GeometricIntegrator`, from the first
   member and the keywords, in place of one per member, and integrates each member with a view of
   it, `GeometricIntegrator(member, method(int), caches(int), solver(int), iguess(int))`. The view
-  shares the caches and the solver and carries the member's problem, so each member's solution
-  equals that of `integrate(member, method)` with the same keywords, and each member saves the
-  construction of an integrator. The members share the problem type and the axes of the initial
+  shares the caches and the solver and carries the member's problem, so, for a method whose
+  method, caches and solver hold no member data, each member's solution equals that of
+  `integrate(member, method)` with the same keywords, and each member saves the construction of
+  an integrator. The members share the problem type and the axes of the initial
   state of the first member: a member of another problem type, as `EnsembleProblem` builds from
   parameters of two types and `ODEEnsemble` from initial states of two element types, or with
   initial states of other axes, raises an `ArgumentError` that starts
   `the members of an ensemble share one integrator: ` before the first step of any member. An
   ensemble refuses `callback` with an `ArgumentError`, as it refuses `record`. `initmethod`,
-  `default_solver` and `default_options` run once, for the first member, where they ran once per
-  member: a method whose `initmethod` stores member data, such as a parameter, in the method it
-  returns, or whose `default_solver` or `default_options` reads member data, integrates every
+  `CacheDict`, `default_solver` and `default_options` run once, for the first member, where they
+  ran once per member: a method whose `initmethod` stores member data, such as a parameter, in the
+  method it returns, whose caches keep member data, or whose `default_solver` or
+  `default_options` reads member data, integrates every
   member with the first member's data. No method of this package does so; the docstring of
   `integrate` states the restriction.
 * `CacheDict` has the type parameters `PT, MT, CT` and the fields `problem`, `method`, `cache` and
