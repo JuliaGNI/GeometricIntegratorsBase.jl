@@ -730,6 +730,7 @@ end
     for s in (:IntegratorRun, :step_parameters)
         @test Base.ispublic(GeometricIntegratorsBase, s)
         @test !Base.isexported(GeometricIntegratorsBase, s)
+        @test Docs.hasdoc(GeometricIntegratorsBase, s)
     end
 end
 

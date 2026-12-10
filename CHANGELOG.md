@@ -180,6 +180,7 @@ so that a compat-only bump can be told apart from an interface change.
 * `step_parameters(solvermethod, view)` is `public`. A method of it for an integrator type of
   its own types the solver by parameters with an extra element, such as a stage index; the
   constructor of `GeometricIntegrator` calls it once, and a run and an ensemble call it no more.
+  Its docstring states this contract.
 
 ### Compatibility
 

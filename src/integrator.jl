@@ -59,9 +59,24 @@ function GeometricIntegrator(
     GeometricIntegrator(problem, method, caches, solver, iguess)
 end
 
-# The prototype of the parameters of a step, `(sol, params, withoutsolver(int))`, of exactly the
-# types that `integrate!` passes at each step. Only a GeometricSolvers solver is typed by it, so
-# for any other `solvermethod` no solution step is built.
+"""
+```julia
+step_parameters(solvermethod, view::GeometricIntegrator)
+```
+
+Return the prototype of the parameters that a step passes to the solver: for a
+`GeometricSolvers.NonlinearMethod`, `(sol, params, view)` with the current state and the
+parameters of a solution step of `problem(view)`, of exactly the types that `integrate!` passes
+at each step; for any other `solvermethod`, `nothing`, and no solution step is built. `view` is
+the integrator without its solver, as [`withoutsolver`](@ref) gives it.
+
+The constructor of `GeometricIntegrator` calls it once, and the solver is typed by its value: a
+step that passes parameters of another type is refused by GeometricSolvers. A method that passes
+parameters with an extra element, such as a stage index, defines a method of `step_parameters`
+for its own integrator type that appends a value of that element's type. Its `integrate_step!`
+then calls `GeometricSolvers.solve!(solver(int), nlsolution(int), (sol, params,
+withoutsolver(int), extra))` itself, because [`solve_step!`](@ref) passes three elements.
+"""
 function step_parameters(::GeometricSolvers.NonlinearMethod, view::GeometricIntegrator)
     solstep = step_solution(problem(view))
     return (current(solstep), parameters(solstep), view)
