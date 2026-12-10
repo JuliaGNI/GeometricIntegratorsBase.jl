@@ -189,10 +189,11 @@ and the warnings back off per member; with `:error`, the first failure throws.
 
 An ensemble takes no record and no callback, and its members share one problem type and the
 axes of the initial state; anything else raises an `ArgumentError` before the first step of any
-member. The members also share the method and the caches of the first member: `initmethod` and
-`CacheDict` run once, for the first member, so a method of an ensemble must not store member
-data, such as a parameter or an initial state, in the method that `initmethod` returns or in its
-caches.
+member. The members also share the method, the caches and the solver of the first member:
+`initmethod`, `CacheDict`, `default_solver` and `default_options` run once, for the first
+member. So none of them may depend on member data, such as a parameter or an initial state: the
+method that `initmethod` returns, its caches, and the solver with its options are the first
+member's for every member.
 """
 function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
     solve!(init(problem, method; kwargs...))
