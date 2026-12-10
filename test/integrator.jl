@@ -5,6 +5,11 @@ using GeometricIntegratorsBase: ODEMethod
 using GeometricIntegratorsBase: equations, method, timestep
 using GeometricIntegratorsBase: current, history, parameters, withoutsolver
 using GeometricEquations: GeometricProblem, ODEProblem, SubstepProblem
+using GeometricEquations: EnsembleProblem, ODE, ODEEnsemble
+using GeometricIntegratorsBase: Solution
+using GeometricSolutions: ntime
+
+import GeometricEquations
 
 import GeometricIntegratorsBase: integrate_step!
 import GeometricSolvers
@@ -115,4 +120,163 @@ end
     params = Base.unwrap_unionall(GeometricIntegrator).parameters
     CT = only(filter(p -> p.name === :CT, collect(params)))
     @test CT.ub === GeometricIntegratorsBase.CacheDict
+end
+
+# the exception that `f()` throws, or `nothing`, and its message as `showerror` prints it
+thrown(f) =
+    try
+        f()
+        nothing
+    catch e
+        e
+    end
+message(e) = e === nothing ? "" : sprint(showerror, e)
+
+# the bytes of the second of two calls, through a function barrier
+allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
+
+sq_v(v, t, q, params) = (v[1] = -params.k * q[1]^2; nothing)
+function ensk()
+    ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
+        parameters = [(k = 0.7,), (k = 3.0,)])
+end
+function ensn(n)
+    ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1 + i / 10],) for i in 1:n];
+        parameters = [(k = 0.5 + i / 10,) for i in 1:n])
+end
+
+const SHARE = "ArgumentError: the members of an ensemble share one integrator: "
+
+@testset "An ensemble shares one integrator" begin
+    for m in (ImplicitMidpoint(), ImplicitEuler(), CrankNicolson(), ExplicitEuler())
+        sols = integrate(ensk(), m)
+        for i in 1:2
+            own = integrate(GeometricEquations.problem(ensk(), i), m)
+            @test all(n -> sols[i].q[n] == own.q[n], 0:ntime(own))
+            @test sols[i].stats === own.stats
+            @test sols[i].retcode === own.retcode
+        end
+        @test sols[1].q[10] != sols[2].q[10]
+    end
+    # the keywords reach the one integrator, and on_failure acts per member
+    sols = integrate(ensk(), ImplicitMidpoint(); on_failure = :warn, max_iterations = 1,
+        f_abstol = 0.0, f_reltol = 0.0)
+    for i in 1:2
+        own = integrate(GeometricEquations.problem(ensk(), i), ImplicitMidpoint();
+            max_iterations = 1, f_abstol = 0.0, f_reltol = 0.0)
+        @test all(n -> sols[i].q[n] == own.q[n], 0:ntime(own))
+        @test sols[i].stats === own.stats
+        @test sols[i].stats.nmaxiters == 10
+    end
+    # members of another state size, and of another problem type, which two public inputs build
+    for (ge, phrase) in (
+        (
+        ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0, 3.0],)];
+            parameters = [(k = 0.7,), (k = 0.7,)]),
+        "the initial state of member 2"),
+        (
+        EnsembleProblem(ODE(sq_v; parameters = (k = 0.7,)), (0.0, 1.0), 0.1,
+            [(q = [1.0],), (q = [2.0],)], [(k = 0.7,), (k = 3,)]),
+        "problem type"),
+        (
+        ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = Float32[2.0],)];
+            parameters = [(k = 0.7,), (k = 0.7,)]),
+        "problem type"))
+        # the refusal comes before the integrator is built, which refuses the option
+        for kw in ((;), (; no_such_option = 1))
+            e = thrown(() -> integrate(ge, ImplicitMidpoint(); kw...))
+            @test e isa ArgumentError
+            @test startswith(message(e), SHARE)
+            @test occursin(phrase, message(e))
+        end
+    end
+end
+
+@testset "An ensemble refuses record, callback and init" begin
+    for (kw, phrase) in (
+        ((; record = Vector{GeometricSolvers.SolverStatus{Float64}}(undef, 10)),
+        "ArgumentError: record is refused: "),
+        ((; callback = (r, n, s) -> nothing), "ArgumentError: callback is refused: "))
+        e = thrown(() -> integrate(ensk(), ImplicitMidpoint(); kw...))
+        @test e isa ArgumentError
+        @test startswith(message(e), phrase)
+        @test occursin("ensemble", message(e))
+    end
+    # an ensemble has no single run
+    e = thrown(() -> GeometricIntegratorsBase.init(ensk(), ImplicitMidpoint()))
+    @test e isa ArgumentError
+    @test startswith(message(e), "ArgumentError: init is refused: an ensemble")
+end
+
+# an integrator per member, the form that an ensemble does not take
+function loop_per_member(ge, m)
+    sols = Solution(ge)
+    for (p, s) in zip(ge, sols)
+        integrate!(s, GeometricIntegrator(p, m))
+    end
+    return sols
+end
+
+@testset "The bytes of an ensemble" begin
+    m = ImplicitMidpoint()
+    e2, e6 = ensn(2), ensn(6)
+    b(f, ge) = minimum(allocations(f, (ge, m)) for _ in 1:3)
+    b2, b6 = b(integrate, e2), b(integrate, e6)
+    l2, l6 = b(loop_per_member, e2), b(loop_per_member, e6)
+    p = GeometricEquations.problem(e2, 1)
+    bi = minimum(allocations(GeometricIntegrator, (p, m)) for _ in 1:3)
+    # each member beyond the second costs at least half an integrator less than in the loop
+    @test (b6 - b2) / 4 + bi / 2 ≤ (l6 - l2) / 4
+end
+
+# `step_parameters` is the extension point of a step's parameters: a method for an integrator
+# type of its own adds a stage index, as a diagonally implicit Runge–Kutta method does
+stage_v(v, t, q, params) = (v[1] = -q[1]; nothing)
+stageprob() = ODEProblem(stage_v, (0.0, 1.0), 0.1, [1.0])
+const StageInt = GeometricIntegrator{<:ImplicitMidpoint, <:typeof(stageprob())}
+
+const stagecalls = Ref(0)
+const stages = Int[]
+function GeometricIntegratorsBase.step_parameters(s::GeometricSolvers.NonlinearMethod,
+        view::StageInt)
+    stagecalls[] += 1
+    sol, params, v = invoke(GeometricIntegratorsBase.step_parameters,
+        Tuple{GeometricSolvers.NonlinearMethod, GeometricIntegrator}, s, view)
+    return (sol, params, v, 7)
+end
+function GeometricIntegratorsBase.residual!(y, x, sol, params, int::StageInt, i::Int)
+    push!(stages, i)
+    GeometricIntegratorsBase.residual!(y, x, sol, params, int)
+end
+function integrate_step!(sol, history, params, int::StageInt)
+    status = last(GeometricSolvers.solve!(GeometricIntegratorsBase.solver(int),
+        GeometricIntegratorsBase.nlsolution(int), (sol, params, withoutsolver(int), 7)))
+    GeometricIntegratorsBase.update!(sol, params, GeometricIntegratorsBase.nlsolution(int), int)
+    return status
+end
+
+@testset "The prototype of a step's parameters through a method" begin
+    plain = integrate(
+        ODEProblem((v, t, q, params) -> (v[1] = -q[1]; nothing),
+            (0.0, 1.0), 0.1, [1.0]),
+        ImplicitMidpoint())
+    int = GeometricIntegrator(stageprob(), ImplicitMidpoint())
+    @test stagecalls[] == 1
+    sol = integrate(int)
+    @test stagecalls[] == 1
+    @test !isempty(stages) && all(==(7), stages)
+    @test sol.retcode === GeometricIntegratorsBase.GeometricSolutions.ReturnCode.Success
+    @test all(n -> sol.q[n] == plain.q[n], 0:ntime(sol))
+    empty!(stages)
+    run = GeometricIntegratorsBase.init(int)
+    foreach(_ -> GeometricIntegratorsBase.step!(run), 1:10)
+    @test run.done
+    @test stagecalls[] == 1
+    @test length(stages) ≥ 10 && all(==(7), stages)
+    @test all(n -> run.solution.q[n] == plain.q[n], 0:ntime(sol))
+    # an ensemble builds one integrator, so it calls the method once for all its members
+    stagecalls[] = 0
+    integrate(ODEEnsemble(stage_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)]),
+        ImplicitMidpoint())
+    @test stagecalls[] == 1
 end

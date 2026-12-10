@@ -71,6 +71,42 @@ so that a compat-only bump can be told apart from an interface change.
 * `ImplicitEuler` and `ImplicitMidpoint` define no `integrate_step!`; the generic step solves and
   updates. `CrankNicolson` keeps its ODE and PODE steps, which evaluate the vector field at the
   old time before the solve.
+* `integrate!(sol, int, n₁, n₂)`, `integrate!(sol, int)`, `integrate(int)` and
+  `integrate(problem, method)` are `solve!` of an `IntegratorRun` (New Features): the body of
+  `step!` is the one time-step loop of the package. The semantics of `on_failure`, `record`,
+  `retcode` and `stats` do not change.
+* `integrate!(solstep, int)` raises an `ErrorException` when the `integrate_step!` of an
+  integrator with a solver returns anything but a `GeometricSolvers.SolverStatus`, before the
+  post-processing of the step and at every value of `on_failure`. It read such a value as no
+  status, so a step that did not return the status of its solve lost a failure without a
+  warning. An integrator has a solver when a method of `solver` applies to it and its solver is
+  not `nothing`; for an integrator without one, any value but a `SolverStatus` is still no status.
+* `integrate(ensemble::EnsembleProblem, method)` builds one `GeometricIntegrator`, from the first
+  member and the keywords, in place of one per member, and integrates each member with a view of
+  it, `GeometricIntegrator(member, method(int), caches(int), solver(int), iguess(int))`. The view
+  shares the caches and the solver and carries the member's problem, so, for a method whose
+  method, caches and solver hold no member data, each member's solution equals that of
+  `integrate(member, method)` with the same keywords, and each member saves the construction of
+  an integrator. The members share the problem type and the axes of the initial
+  state of the first member: a member of another problem type, as `EnsembleProblem` builds from
+  parameters of two types and `ODEEnsemble` from initial states of two element types, or with
+  initial states of other axes, raises an `ArgumentError` that starts
+  `the members of an ensemble share one integrator: ` before the first step of any member. An
+  ensemble refuses `callback` with an `ArgumentError`, as it refuses `record`. `initmethod`,
+  `CacheDict`, `default_solver` and `default_options` run once, for the first member, where they
+  ran once per member: a method whose `initmethod` stores member data, such as a parameter, in the
+  method it returns, whose caches keep member data, or whose `default_solver` or
+  `default_options` reads member data, integrates every
+  member with the first member's data. No method of this package does so; the docstring of
+  `integrate` states the restriction.
+* `CacheDict` has the type parameters `PT, MT, CT` and the fields `problem`, `method`, `cache` and
+  `caches`. The cache of `datatype(problem)` is built at construction and held in the field
+  `cache`, of its concrete type: `cache(int)` and `cache(int, datatype(problem(int)))` read it
+  with no lookup, inferred as that type. The cache of every other data type, such as the dual
+  type of the default Jacobian, is built at its first lookup and held in `caches`, a
+  `Dict{DataType, Cache}` keyed by the type alone, in place of a `Dict{UInt64, Cache}` keyed by the
+  thread and the type: a run on a second thread adds no cache. `updateall!` updates the field and
+  every entry of `caches` (`KNOWN_ISSUES.md` K10, rewritten).
 
 ### New Features
 
@@ -122,9 +158,39 @@ so that a compat-only bump can be told apart from an interface change.
   `on_failure`. A call of `integrate!` sets `retcode` to `Default` and `stats` to empty stats
   before its first step, so this exception, and any other exception out of a step, leaves those
   and not the fields of an earlier call into the same solution.
+* SciML's iteration interface: `init`, `step!` and `solve!` of CommonSolve, extended for the
+  types of this package, and `IntegratorRun`, the mutable state of one run of one integrator over
+  the steps `n₁:n₂` into one solution. The four names are `public` and not exported; the `init`
+  and `solve!` that GeometricSolvers imports are the same functions. `init(problem, method)`,
+  `init(integrator)` and `init(solution, integrator, n₁ = 1, n₂ = ntime(solution))` run the
+  checks of `integrate!` before anything is written, set the solution's `retcode` to `Default`
+  and its `stats` to empty stats, build the solution step, and return a run with `n == n₁ - 1`
+  and `done == false`. `step!(run)` takes step `run.n + 1` and returns its status, `nothing` for
+  an integrator without a solver; the run's `retcode` and `stats` hold the outcome of the steps
+  taken so far, and the solution receives both from the step that ends the run. `step!` on a run
+  that has ended raises an `ArgumentError` that starts
+  `step! is refused: the run has ended at n=`; `step!` and `solve!` on a run that an exception
+  interrupted raise one that starts `step! is refused: the run was interrupted by an exception at
+  n=`, also where the exception came at the last step. `solve!(run)` takes the remaining steps and
+  returns the solution: a run stepped by hand and then solved gives the solution of a plain
+  `solve!`, and `solve!` on a run that has ended changes nothing. `init` on an `EnsembleProblem`
+  raises an `ArgumentError`: an ensemble has no single run, and `integrate` integrates it.
+* `callback` is a keyword of `init`, `integrate!` and `integrate` for a problem or an integrator,
+  `nothing` by default. A value is called as `callback(run, n, status)` once for each step `n`
+  that the run copies into the solution, after the copy and the counters and before the `NaN`
+  check; its return value is ignored, and an exception out of it interrupts the run. Its type is
+  a type parameter of the run, so `callback = nothing` costs nothing per step.
+* `step_parameters(solvermethod, view)` is `public`. A method of it for an integrator type of
+  its own types the solver by parameters with an extra element, such as a stage index; the
+  constructor of `GeometricIntegrator` calls it once, and a run and an ensemble call it no more.
+  Its docstring states this contract.
 
 ### Compatibility
 
+* CommonSolve is a dependency, with the compat bound 0.2.4, the first release that defines
+  `step!` beside `init` and `solve!`.
+* The version in `Project.toml` is 0.8.0, so that a package that resolves `main` of this
+  package through a `[sources]` entry before the release meets a compat bound of 0.8.
 * The compat bound of GeometricSolutions rises to 0.7.4, the first release whose
   `GeometricSolution` holds the fields `retcode` and `stats`, and that of GeometricEquations to
   0.21.9, which GeometricSolutions 0.7.4 requires. GeometricSolutions 0.6 is no longer supported.
@@ -140,10 +206,10 @@ so that a compat-only bump can be told apart from an interface change.
   constructor stalled in type intersection whenever a second constructor method matched the
   call, as the conversion of a method for partitioned problems in GeometricIntegrators does, so
   a call that is not fully inferred hung. Julia 1.13 is not affected. The constructors build `CT`
-  as `CacheDict{PT, MT}` as before, so the concrete type of an integrator does not change; only a
-  `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a `CacheDict{PT, MT}` is
-  accepted where it was refused. A test in `test/integrator.jl` checks that `CT` is bounded by
-  `CacheDict`.
+  as `CacheDict(problem, method)`, so the bound does not change the concrete type of an
+  integrator; only a `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a
+  `CacheDict{PT, MT}` is accepted where it was refused. A test in `test/integrator.jl` checks
+  that `CT` is bounded by `CacheDict`.
 * `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
   variables of different types, so a step of a problem whose variables differ in type, such as
   an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.

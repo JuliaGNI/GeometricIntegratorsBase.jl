@@ -10,6 +10,10 @@ import GeometricSolvers
 
 using Unicode: normalize
 
+# CommonSolve's iteration interface, extended for the types of this package only. GeometricSolvers
+# imports the same `init` and `solve!`.
+import CommonSolve: init, step!, solve!
+
 import Base: Callable
 import GeometricBase: equations, nconstraints, parameters, tableau
 import GeometricBase: initialguess, initialstate, initialtime
@@ -37,8 +41,12 @@ import GeometricBase: reference
 import GeometricEquations: problem
 
 # The solver-free view of an integrator and the step solve are public, not exported: a package
-# that implements `integrate_step!` calls `solve_step!`, and a residual receives the view.
-public withoutsolver, solve_step!
+# that implements `integrate_step!` calls `solve_step!`, and a residual receives the view. A
+# method types its solver by parameters with an extra element through `step_parameters`.
+public withoutsolver, solve_step!, step_parameters
+
+# The iteration interface is public and not exported, as in CommonSolve.
+public init, step!, solve!, IntegratorRun
 
 # The problem unions of GeometricEquations also cover the constrained variants, that is
 # `AbstractProblemODE` includes `DAEProblem`, `AbstractProblemPODE` includes `PDAEProblem` and

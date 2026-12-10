@@ -30,30 +30,46 @@ copy_internal_variables!(::SolutionStep, ::Union{IntegratorCache, NoCache}) = no
 nlsolution(::NoCache) = missing
 nlsolution(::IntegratorCache) = missing
 
-struct CacheDict{PT, MT}
+"""
+    CacheDict(problem, method)
+
+The caches of an integrator, one per data type. The cache of `datatype(problem)`, the working
+type, is built at construction and held in the field `cache` of its concrete type, so that
+`c[datatype(problem)]` and `cache(c)` read it with no lookup. The cache of every other data
+type, such as the dual type of a Jacobian by automatic differentiation, is built at its first
+lookup and held in the field `caches`, a `Dict{DataType, Cache}` keyed by the type alone.
+
+One integrator, and so one `CacheDict`, serves one task at a time: a run on another thread
+reads the same caches and adds no entry.
+"""
+struct CacheDict{PT, MT, CT <: Cache}
     problem::PT
     method::MT
-    caches::Dict{UInt64, Cache}
+    cache::CT
+    caches::Dict{DataType, Cache}
 
     function CacheDict(prob::AbstractProblem, method::GeometricMethod)
-        new{typeof(prob), typeof(method)}(prob, method, Dict{UInt64, Cache}())
+        c = Cache{datatype(prob)}(prob, method)
+        others = Dict{DataType, Cache}()
+        new{typeof(prob), typeof(method), typeof(c)}(prob, method, c, others)
     end
 end
 
 @inline function Base.getindex(c::CacheDict, ST::DataType)
-    key = hash(Threads.threadid(), hash(ST))
-    if haskey(c.caches, key)
-        c.caches[key]
+    ST === datatype(c.problem) && return c.cache
+    if haskey(c.caches, ST)
+        c.caches[ST]
     else
-        c.caches[key] = Cache{ST}(c.problem, c.method)
+        c.caches[ST] = Cache{ST}(c.problem, c.method)
     end::CacheType(ST, c.problem, c.method)
 end
 
 function updateall!(c::CacheDict, data)
+    update!(c.cache, data...)
     for (_, cache) in c.caches
         update!(cache, data...)
     end
 end
 
-cache(c::CacheDict) = c[datatype(c.problem)]
+cache(c::CacheDict) = c.cache
 nlsolution(c::CacheDict) = nlsolution(cache(c))

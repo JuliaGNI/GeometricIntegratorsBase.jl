@@ -1,12 +1,13 @@
 name = "GeometricIntegratorsBase"
 uuid = "71212ab4-08a2-48eb-a02b-4cbad0e9c44a"
-version = "0.7.5"
+version = "0.8.0"
 authors = ["Michael Kraus <michael.kraus@ipp.mpg.de> and contributors"]
 
 [workspace]
 projects = ["test", "docs"]
 
 [deps]
+CommonSolve = "38540f10-b2f7-11e9-35d8-d573e4eb0ff2"
 GeometricBase = "9a0b12b7-583b-4f04-aa1f-d8551b6addc9"
 GeometricEquations = "c85262ba-a08a-430a-b926-d29770767bf2"
 GeometricSolutions = "7843afe4-64f4-4df4-9231-049495c56661"
@@ -17,6 +18,7 @@ SafeTestsets = "1bc83da4-3b8d-516f-aca4-4fe02f6d838f"
 Unicode = "4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5"
 
 [compat]
+CommonSolve = "0.2.4"
 GeometricBase = "0.15.4"
 GeometricEquations = "0.21.9"
 GeometricSolutions = "0.7.4"
