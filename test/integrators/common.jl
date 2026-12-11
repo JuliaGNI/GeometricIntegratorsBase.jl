@@ -5,6 +5,7 @@ using Test
 
 using GeometricSolutions: relative_maximum_error
 using GeometricIntegratorsBase: isimplicit
+using GeometricIntegratorsBase.Conformance: test_conformance
 include("../helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 include("../helpers/nonautonomous.jl")
@@ -89,24 +90,18 @@ const ENRICHED_FORMULATIONS = (
 # shrink by from one to the next, which is 2^order for a method of that order.
 const TIMESTEPS = (0.1, 0.05, 0.025)
 
-methodname(method) = string(nameof(typeof(method)))
+# The harmonic oscillator of one problem type, in Float64 and in Float32.
+float64(kind) = PROBLEMS[kind]()
+function float32(kind)
+    kind === :ode ? PROBLEMS[kind](Float32.(HarmonicOscillator.x₀)) :
+    PROBLEMS[kind](Float32.(HarmonicOscillator.q₀), Float32.(HarmonicOscillator.p₀))
+end
 
 # Maximum relative error against a reference solution, over the momentum as well where the
 # problem has one.
 function maxerror(sol, ref)
     err = relative_maximum_error(sol, ref)
     hasproperty(err, :p) ? max(err.q, err.p) : err.q
-end
-
-# The order of a method is the factor its error shrinks by when the timestep is halved.
-function convergence_ratios(method, problem)
-    errs = [begin
-                prob = problem(; timestep = Δt)
-                maxerror(integrate(prob, method), exact_solution(prob))
-            end
-            for Δt in TIMESTEPS]
-
-    errs[1:(end - 1)] ./ errs[2:end]
 end
 
 # The final state of a reference solution of a first order system, accurate enough not to enter
@@ -119,47 +114,27 @@ function reference_final_state(problem)
 end
 
 @testset "$(rpad("Common Integrator Tests", 80))" begin
-    @testset "Unsupported Problem Types" begin
-        # no method in this package enforces a constraint or knows about the additional equations
-        # of a differential algebraic problem, so those must be rejected rather than integrated as
-        # if the constraint were absent. the same holds for problem types a method does not
-        # implement at all, and either way the error has to name both the method and the problem:
-        # `initsolver` raises it for a method that solves, the `integrate_step!` fallback for one
-        # that does not
-        for integrator in INTEGRATORS, (kind, problem) in pairs(PROBLEMS)
-
-            kind in integrator.problems && continue
-
-            prob = problem()
-            err = try
-                integrate(prob, integrator.method)
-                nothing
-            catch e
-                e
-            end
-
-            @test err isa ArgumentError
-            @test occursin(methodname(integrator.method), err.msg)
-            @test occursin(string(nameof(typeof(equation(prob)))), err.msg)
-        end
-    end
-
-    @testset "Supported Problem Types" begin
-        # the solution covers the whole time span, is finite throughout, and is of the data type
-        # of the problem rather than of whatever the solver happened to compute in
+    @testset "Conformance" begin
+        # the conformance test of the package, per method and implemented problem type, in
+        # Float64 and in Float32, with the convergence order on that type. no method in this
+        # package enforces a constraint or knows about the additional equations of a
+        # differential algebraic problem, so those must be refused, as must the problem types a
+        # method does not implement at all; they are passed once per method
         for integrator in INTEGRATORS, kind in integrator.problems
 
-            prob = PROBLEMS[kind]()
-            sol = integrate(prob, integrator.method)
+            unsupported = kind === first(integrator.problems) ?
+                          [problem()
+                           for (k, problem) in pairs(PROBLEMS)
+                           if k ∉ integrator.problems] : []
+            test_conformance(integrator.method, [float64(kind), float32(kind)];
+                unsupported,
+                convergence = (; order = integrator.order,
+                    problem = Δt -> PROBLEMS[kind](; timestep = Δt),
+                    reference = exact_solution, timesteps = TIMESTEPS))
 
+            # the solution covers the whole time span
+            sol = integrate(float64(kind), integrator.method)
             @test length(sol.q) == length(sol.t)
-            @test eltype(sol.q[0]) == datatype(prob)
-            @test all(x -> all(isfinite, x), sol.q)
-
-            if hasproperty(sol, :p)
-                @test eltype(sol.p[0]) == datatype(prob)
-                @test all(x -> all(isfinite, x), sol.p)
-            end
         end
     end
 
@@ -178,15 +153,6 @@ end
                 f_abstol = 1e-12
             )
             @test maxerror(sol, exact_solution(prob)) < integrator.accuracy
-        end
-    end
-
-    @testset "Convergence Order" begin
-        # halving the timestep reduces the error by 2^order, so the ratio identifies the order
-        for integrator in INTEGRATORS, kind in integrator.problems
-
-            ratios = convergence_ratios(integrator.method, PROBLEMS[kind])
-            @test all(isapprox.(ratios, 2^integrator.order; atol = 2E-1))
         end
     end
 

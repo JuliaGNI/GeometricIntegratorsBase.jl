@@ -42,8 +42,13 @@ import GeometricEquations: problem
 
 # The solver-free view of an integrator and the step solve are public, not exported: a package
 # that implements `integrate_step!` calls `solve_step!`, and a residual receives the view. A
-# method types its solver by parameters with an extra element through `step_parameters`.
-public withoutsolver, solve_step!, step_parameters
+# method types its solver by parameters with an extra element through `step_parameters`. A method
+# whose solver depends on the element type of the problem or on an option adds a method to
+# `initsolver`.
+public withoutsolver, solve_step!, step_parameters, initsolver
+
+# The conformance test of a method, for its author, is public and not exported.
+public Conformance
 
 # The iteration interface is public and not exported, as in CommonSolve.
 public init, step!, solve!, IntegratorRun
@@ -123,5 +128,7 @@ include("integrators/implicit_euler.jl")
 include("integrators/symplectic_euler.jl")
 include("integrators/implicit_midpoint.jl")
 include("integrators/crank_nicolson.jl")
+
+include("conformance.jl")
 
 end

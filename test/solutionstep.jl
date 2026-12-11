@@ -921,3 +921,36 @@ end
         end
     end
 end
+
+# the bytes of the second of two calls, through a function barrier
+allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
+
+# moves the first component of `q` by 3π, out of its range, and wraps it back
+shift_and_wrap!(solstep) = (solstep.q[1] += 3π; enforce_periodicity!(solstep))
+
+# The variables of a solution step differ in type, as the algebraic variables of an IODE or the
+# multipliers of a DAE do, and `enforce_periodicity!` runs at every step.
+@testset "enforce_periodicity! allocates nothing" begin
+    @testset "$(nameof(problem))" for problem in (odeproblem, podeproblem, hodeproblem,
+        iodeproblem, lodeproblem, daeproblem, pdaeproblem, hdaeproblem, idaeproblem,
+        ldaeproblem)
+        @test allocations(enforce_periodicity!, (SolutionStep(problem()),)) == 0
+    end
+
+    H = HarmonicOscillator
+    ts = (0.0, 1.0)
+    periodic_problems = (
+        ODE = ODEProblem(H.oscillator_ode_v, ts, Δt, [0.5, 0.2];
+            parameters = H.default_parameters, periodicity = ([0.0, -Inf], [2π, Inf])),
+        IDAE = IDAEProblem(H.oscillator_iode_ϑ, H.oscillator_iode_f, H.oscillator_idae_u,
+            H.oscillator_idae_g, H.oscillator_idae_ϕ, ts, Δt, [0.5], [0.2], [0.0];
+            v̄ = H.oscillator_iode_v, parameters = H.default_parameters,
+            periodicity = ([0.0], [2π])))
+    @testset "$(name) with a wrap" for (name, prob) in pairs(periodic_problems)
+        solstep = SolutionStep(prob)
+        @test allocations(shift_and_wrap!, (solstep,)) == 0
+        # the two calls moved q₁ = 0.5 by 6π and wrapped it back by three periods
+        # (0.5 + π after the first); the sums run up to 4π + 0.5, hence the absolute tolerance
+        @test solstep.q[1] ≈ 0.5 + 6π - 3 * 2π atol = 8 * eps(4π)
+    end
+end

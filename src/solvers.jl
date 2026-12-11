@@ -97,16 +97,32 @@ function solver_options(::Type{T}; options...) where {T <: Real}
     GeometricSolvers.Options(T; options...)
 end
 
-# `initsolver(solvermethod, method, caches, p; options...)` builds the solver of an integrator.
-# For a GeometricSolvers method, `p` is a prototype of the parameters of a step,
-# `(sol, params, withoutsolver(int))`: GeometricSolvers types its solver by the type of `p` and
-# refuses a step whose parameters have another type. For any other `solvermethod`, `p` is
-# `nothing`.
-#
-# A method that solves no nonlinear system has no `nlsolution` in its caches, and takes `nothing`.
-# A method that has no cache for the problem at hand does not implement it: without the check the
-# generic `NoCache` fallback of `Cache` propagates a `missing` solution vector into the solver
-# constructor, where it fails with an error that gives no hint as to why.
+"""
+    initsolver(solver, method, caches, p; options...)
+
+Build the solver of an integrator of `method` from `solver`, the solver method that the
+integrator is built with, the `CacheDict` `caches` and the options `options`, and return it. The
+constructor of `GeometricIntegrator` calls it once, with the options of `default_options` merged
+with the caller's. For a GeometricSolvers method, `p` is a prototype of the parameters of a step,
+`(sol, params, withoutsolver(int))`, as `step_parameters` gives it: GeometricSolvers types its
+solver by the type of `p` and refuses a step whose parameters have another type. For any other
+`solver`, `p` is `nothing`.
+
+The generic methods take `nothing` or a `GeometricSolvers.NonlinearMethod`, and refuse any other
+`solver` with an `ArgumentError`. A method that solves no nonlinear system has no `nlsolution`
+in its caches, and takes `nothing`; a method that solves one refuses `nothing`. A method that has
+no cache for the problem at hand does not implement it, and a `GeometricSolvers.NonlinearMethod`
+raises an `ArgumentError` that names the method and the equation: without the check the generic
+`NoCache` fallback of `Cache` propagates a `missing` solution vector into the solver constructor,
+where it fails with an error that gives no hint as to why.
+
+`initsolver` is public and not exported. A package adds a method for its own method type where
+the solver depends on the element type of the problem or on an option, and writes
+`GeometricIntegratorsBase.initsolver(…) = …`; a solver that depends on the method alone is the
+answer of `default_solver`. Such a method types `solver` as well as `method`, for example as
+`solver::GeometricSolvers.NonlinearMethod`: with an untyped `solver` it is ambiguous with the
+generic methods.
+"""
 function initsolver(::Nothing, method::GeometricMethod, caches::CacheDict, p; options...)
     ismissing(nlsolution(caches)) || throw(ArgumentError(
         "$(nameof(typeof(method))) solves a nonlinear system; solver = nothing is refused"))

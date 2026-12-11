@@ -672,8 +672,8 @@ end
 steps!(sol, int, N) = step_n!(init(sol, int, 1, N), N)
 
 @testset "No bytes per step" begin
-    function bytes(f, m, N; kw...)
-        prob = odeproblem(; timespan = (0.0, 2N * 0.1), timestep = 0.1)
+    function bytes(f, m, N; problem = odeproblem, kw...)
+        prob = problem(; timespan = (0.0, 2N * 0.1), timestep = 0.1)
         int = GeometricIntegrator(prob, m)
         sol = GeometricSolution(prob)
         b₁ = minimum(allocations(f, (sol, int, N); kw...) for _ in 1:3)
@@ -681,11 +681,17 @@ steps!(sol, int, N) = step_n!(init(sol, int, 1, N), N)
         (b₁, b₂)
     end
     run!(sol, int, N; kw...) = integrate!(sol, int, 1, N; kw...)
+    # the solution steps of the PODE and HODE hold two variables of one type, and those of
+    # the IODE and LODE three variables of two types
     for (f, m, kw) in ((run!, ImplicitMidpoint(), (;)),
         (run!, ImplicitMidpoint(), (; record = sentinels(100))),
         (run!, ImplicitMidpoint(), (; callback = nop)),
         (run!, ExplicitEuler(), (;)),
-        (steps!, ImplicitMidpoint(), (;)))
+        (steps!, ImplicitMidpoint(), (;)),
+        (run!, SymplecticEulerA(), (; problem = podeproblem)),
+        (run!, ImplicitMidpoint(), (; problem = hodeproblem)),
+        (run!, ImplicitMidpoint(), (; problem = iodeproblem)),
+        (run!, ImplicitMidpoint(), (; problem = lodeproblem)))
         b₁, b₂ = bytes(f, m, 50; kw...)
         # 16 B is the quantum of `@allocated` on Windows, which rounds in both directions
         @test abs(b₂ - b₁) ≤ 16
