@@ -148,7 +148,7 @@ solver that 0.8 removes, and their replacements, are in the table of the removed
 | `check_solver_status` | none: `integrate_step!` returns the status, and the loop of `integrate!` acts on it with `on_failure` |
 | `NonlinearSolverException` | none: a failed step is a status; under `on_failure = :error`, `integrate!` throws an `ErrorException` |
 | `issolvermethod` | none: `solver` is `nothing` or a `GeometricSolvers.NonlinearMethod`, and any other value is refused with an `ArgumentError` |
-| `default_linesearch` | the globalization of the solver that `default_solver` returns, such as `GeometricSolvers.Newton(; globalization = Backtracking())` |
+| `default_linesearch` | the globalization of the solver that `default_solver` returns, such as `GeometricSolvers.Newton(; globalization = GeometricSolvers.Backtracking())` |
 | `DEFAULT_F_STALL_WINDOW` | none: the option `max_stalls` of GeometricSolvers |
 | `solverstate` | none: the field `solver` holds the `GeometricSolvers.NonlinearSolver` that `initsolver` builds |
 | `NoSolver` | `nothing`, as the solver of a method that solves no nonlinear system |
