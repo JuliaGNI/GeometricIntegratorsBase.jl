@@ -7,6 +7,19 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### Documentation
+
+* The page "Writing an Integrator" documents the protocol of a method for its author: the
+  functions that a method implements, `initsolver` as the hook for a solver that depends on the
+  element type of the problem or on an option, the refusal of an unsupported problem, the status
+  of a step, the iteration interface `init`, `step!` and `solve!`, and the conformance test of
+  the submodule `Conformance`, whose docstrings the manual now renders. It renders the docstrings
+  of `integrate` and `integrate!` (`KNOWN_ISSUES.md` K20, removed), and holds the table of the
+  eight names that 0.8.0 removes from the protocol, each with its replacement.
+
+
 ## 0.8.0
 
 ### Breaking Changes
