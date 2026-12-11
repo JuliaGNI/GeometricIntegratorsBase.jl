@@ -191,7 +191,9 @@ so that a compat-only bump can be told apart from an interface change.
   `test_conformance` with the same arguments, which runs one `@testset` named after the method
   with one `@test` per check and problem and returns it. The checks are `:interface` (the entries
   of `GeometricBase.interface_violations(method)`), `:refused` (each unsupported problem raises an
-  `ArgumentError` that names the method and the equation), `:solution` (each supported problem
+  `ArgumentError` that names the equation and the method, as the caller passes it or as
+  `initmethod(method, prob)` returns it; an exception out of `initmethod` is the refusal, and
+  then only the caller's name counts), `:solution` (each supported problem
   integrates to `ReturnCode.Success` with a finite `q`, and `p` where the solution has it, of the
   element type `datatype(prob)`), `:status` (`step!(init(prob, method))` returns a
   `GeometricSolvers.SolverStatus{datatype(prob)}` with a solver and `nothing` without one),

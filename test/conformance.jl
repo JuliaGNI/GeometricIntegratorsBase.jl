@@ -55,6 +55,38 @@ function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
     throw(ArgumentError("refused"))
 end
 
+# A method that `initmethod` replaces by ImplicitMidpoint, whose refusals name ImplicitMidpoint.
+struct Wrapped <: GIB.ODEMethod end
+GIB.initmethod(::Wrapped, ::GIB.GeometricProblem) = ImplicitMidpoint()
+
+# A method that `initmethod` replaces by a method without a solver, which integrates an ODE and
+# refuses a PODE with the message that the outer method holds.
+struct Outer <: GIB.ODEMethod
+    refusal::String
+end
+struct Inner <: GIB.ODEMethod
+    refusal::String
+end
+GIB.initmethod(method::Outer, ::GIB.GeometricProblem) = Inner(method.refusal)
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:Inner, <:ODEProblem})
+    nothing
+end
+function GIB.integrate_step!(sol, history, params, int::GeometricIntegrator{
+        <:Inner, <:PODEProblem})
+    throw(ArgumentError(GIB.method(int).refusal))
+end
+
+# A method without a solver whose `initmethod` refuses a PODE, and which integrates an ODE.
+struct Gate <: GIB.ODEMethod end
+function GIB.initmethod(::Gate, ::PODEProblem)
+    throw(ArgumentError("Gate does not support problems of type PODE."))
+end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:Gate, <:ODEProblem})
+    nothing
+end
+
 # A method without a solver that integrates an ODE and refuses the other kinds with a message that
 # names the method or the equation, but not both as whole words.
 struct HalfNamed <: GIB.ODEMethod end
@@ -206,6 +238,23 @@ end
     # a refusal that names neither the method nor the equation
     @test kinds(conformance_violations(Mute(), ODES;
         unsupported = [oscillator(:pode, Float64)])) == [:refused]
+
+    # a refusal that names the method that `initmethod` returns, the method that the caller
+    # passes, or neither of the two
+    @test kinds(conformance_violations(Wrapped(), ODES;
+        unsupported = [oscillator(:dae, Float64)])) == []
+    refusal = "Outer does not support problems of type PODE."
+    @test kinds(conformance_violations(Outer(refusal), ODES;
+        unsupported = [oscillator(:pode, Float64)])) == []
+    v = conformance_violations(Outer("refused"), ODES;
+        unsupported = [oscillator(:pode, Float64)])
+    @test kinds(v) == [:refused]
+    @test only(v).detail ==
+          "the ArgumentError does not name Outer or Inner and PODE: refused"
+
+    # a refusal by `initmethod`, which names the method that the caller passes
+    @test kinds(conformance_violations(Gate(), ODES;
+        unsupported = [oscillator(:pode, Float64)])) == []
 
     # a refusal that names the method alone, the equation alone, or one of them only inside a
     # longer word

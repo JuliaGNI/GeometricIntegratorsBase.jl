@@ -15,7 +15,8 @@ import GeometricSolvers
 using GeometricBase: datatype, equation
 using GeometricSolutions: ReturnCode, relative_maximum_error
 
-using ..GeometricIntegratorsBase: GeometricMethod, hassolver, init, integrate, step!
+using ..GeometricIntegratorsBase: GeometricMethod, hassolver, init, initmethod, integrate,
+                                  step!
 
 export conformance_violations, test_conformance
 
@@ -38,8 +39,10 @@ of the checks:
 
 - `:interface`, once: one entry per entry of `GeometricBase.interface_violations(method)`.
 - `:refused`, per problem of `unsupported`: `integrate(prob, method)` raises an `ArgumentError`
-  whose message names `nameof(typeof(method))` and `nameof(typeof(equation(prob)))`, each as a
-  whole word.
+  whose message names the method, as `nameof(typeof(method))` or as
+  `nameof(typeof(initmethod(method, prob)))`, and `nameof(typeof(equation(prob)))`, each as a
+  whole word. An exception out of `initmethod(method, prob)` is the refusal, and then only
+  `nameof(typeof(method))` names the method.
 - `:solution`, per problem of `supported`: `integrate(prob, method)` returns a solution whose
   `retcode` is `ReturnCode.Success`, and whose `q`, and `p` where the solution has it, are finite
   and of the element type `datatype(prob)`.
@@ -176,9 +179,14 @@ function interface_details(method)
     ["$(v.f): $(v.kind): $(v.detail)" for v in GeometricBase.interface_violations(method)]
 end
 
+# The refusal names the method as the caller passes it or as `initmethod` returns it, and the
+# equation. Where `initmethod` throws, its exception is the refusal, and only the caller's name
+# counts.
 function refused_details(method, prob)
-    names = (string(nameof(typeof(method))), string(nameof(typeof(equation(prob)))))
+    caller = inner = string(nameof(typeof(method)))
+    equation_name = string(nameof(typeof(equation(prob))))
     e = try
+        inner = string(nameof(typeof(initmethod(method, prob))))
         integrate(prob, method)
         return ["integrate returns a solution of a problem that the method does not support"]
     catch e
@@ -186,7 +194,9 @@ function refused_details(method, prob)
         e
     end
     e isa ArgumentError || return [threw(e) * "; a refusal is an ArgumentError"]
-    unnamed = filter(name -> !occursin(r"(?<!\w)" * name * r"(?!\w)", e.msg), names)
+    wanted = (unique([caller, inner]), [equation_name])
+    named = name -> occursin(r"(?<!\w)" * name * r"(?!\w)", e.msg)
+    unnamed = [join(names, " or ") for names in wanted if !any(named, names)]
     isempty(unnamed) ? String[] :
     ["the ArgumentError does not name $(join(unnamed, " and ")): $(e.msg)"]
 end
