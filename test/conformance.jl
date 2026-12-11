@@ -73,6 +73,17 @@ function GIB.integrate_step!(sol, history, params,
     A_STATUS
 end
 
+# A method with a solver whose step returns the Float64 status above, whatever the data type.
+struct Float64Status <: GIB.ODEMethod end
+GIB.default_solver(::Float64Status) = GeometricSolvers.Newton()
+function GIB.Cache{ST}(problem::GIB.ProblemODE, ::Float64Status; kwargs...) where {ST}
+    GIB.Cache{ST}(problem, ImplicitEuler(); kwargs...)
+end
+function GIB.CacheType(ST, problem::GIB.ProblemODE, ::Float64Status)
+    GIB.CacheType(ST, problem, ImplicitEuler())
+end
+GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:Float64Status}) = A_STATUS
+
 # A method without a solver whose step throws an exception other than an ArgumentError.
 struct Throws <: GIB.ODEMethod end
 GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:Throws}) = error("boom")
@@ -178,6 +189,12 @@ end
     @test kinds(v) == [:status, :float32]
     @test occursin("without a solver, not nothing", v[1].detail)
 
+    # a status of another element type than the problem's, from a step with a solver
+    v = conformance_violations(Float64Status(), ODES)
+    @test kinds(v) == [:status]
+    @test occursin("Float32", v[1].problem)
+    @test occursin("with a solver, not a GeometricSolvers.SolverStatus{Float32}", v[1].detail)
+
     # an exception other than an ArgumentError, as a refusal and in the other checks
     v = conformance_violations(Throws(), ODES; unsupported = [oscillator(:ode, Float64)])
     @test kinds(v) == [:refused, :solution, :solution, :status, :status]
@@ -218,29 +235,30 @@ end
 
 @testset "The arguments at their edges" begin
     # no supported problem: refused before any problem is integrated
-    @test_throws ArgumentError conformance_violations(ImplicitMidpoint(), ())
-    @test_throws ArgumentError conformance_violations(ImplicitMidpoint(), [])
-    @test_throws ArgumentError test_conformance(ImplicitMidpoint(), ())
+    nothing_supported = r"^ArgumentError: conformance_violations takes at least one supported problem"
+    @test_throws nothing_supported conformance_violations(ImplicitMidpoint(), ())
+    @test_throws nothing_supported conformance_violations(ImplicitMidpoint(), [])
+    @test_throws nothing_supported test_conformance(ImplicitMidpoint(), ())
 
     # a convergence without one of its three keys names the key
     full = convergence_of(:ode; order = 2)
     for key in (:order, :problem, :reference)
         c = Base.structdiff(full, NamedTuple{(key,)})
-        @test_throws "convergence lacks `$(key)`" conformance_violations(
+        @test_throws Regex("^ArgumentError: convergence lacks `$(key)`") conformance_violations(
             ImplicitMidpoint(), ODES; convergence = c)
     end
-    @test_throws "convergence takes no key `orders`" conformance_violations(
+    @test_throws r"^ArgumentError: convergence takes no key `orders`" conformance_violations(
         ImplicitMidpoint(), ODES; convergence = (; full..., orders = 2))
-    @test_throws "at least two timesteps" conformance_violations(
+    @test_throws r"^ArgumentError: convergence takes at least two timesteps" conformance_violations(
         ImplicitMidpoint(), ODES; convergence = (; full..., timesteps = (0.1,)))
-    @test_throws "convergence is a NamedTuple" conformance_violations(
+    @test_throws r"^ArgumentError: convergence is a NamedTuple" conformance_violations(
         ImplicitMidpoint(), ODES; convergence = 2)
 
     # the refusals come before the first step and the first call of the problem builder
     STEPS[] = 0
     builds = Ref(0)
     counting = (; order = 1, problem = Δt -> (builds[] += 1; oscillator(:ode, Float64)))
-    @test_throws "convergence lacks `reference`" conformance_violations(
+    @test_throws r"^ArgumentError: convergence lacks `reference`" conformance_violations(
         Counted(), ODES; convergence = counting)
     @test STEPS[] == 0 && builds[] == 0
     @test kinds(conformance_violations(Counted(), ODES)) == []
