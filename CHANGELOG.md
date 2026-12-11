@@ -7,7 +7,7 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
-## [Unreleased] — targeting 0.8.0
+## 0.8.0
 
 ### Breaking Changes
 
@@ -74,7 +74,9 @@ so that a compat-only bump can be told apart from an interface change.
 * `integrate!(sol, int, n₁, n₂)`, `integrate!(sol, int)`, `integrate(int)` and
   `integrate(problem, method)` are `solve!` of an `IntegratorRun` (New Features): the body of
   `step!` is the one time-step loop of the package. The semantics of `on_failure`, `record`,
-  `retcode` and `stats` do not change.
+  `retcode` and `stats` do not change. The method `integrate!(sol, int, n₁, n₂, solstep,
+  curstate)`, the loop that took a solution step built by its caller, is removed: such a caller
+  builds the run with `init(sol, int, n₁, n₂)` and calls `solve!` or `step!` on it.
 * `integrate!(solstep, int)` raises an `ErrorException` when the `integrate_step!` of an
   integrator with a solver returns anything but a `GeometricSolvers.SolverStatus`, before the
   post-processing of the step and at every value of `on_failure`. It read such a value as no
@@ -260,6 +262,30 @@ so that a compat-only bump can be told apart from an interface change.
   `GeometricSolutions.ReturnCode` in a `@docs` block of its own. The break came with the
   registration of GeometricSolutions 0.7.4, not with a commit here: it is an instance of
   `KNOWN_ISSUES.md` K1, which stays open.
+
+
+## 0.7.6
+
+Released from a backport branch of 0.7.5; its two changes are also part of 0.8.0.
+
+### Fixes
+
+* Inference of `integrate(problem, method)` for an abstract problem type finishes on Julia 1.14
+  and 1.15-DEV. The type parameter `CT` of `GeometricIntegrator` is bounded by `CacheDict` in
+  place of `CacheDict{PT, MT}`. With the dependent bound, the method lookup for the default
+  constructor stalled in type intersection whenever a second constructor method matched the
+  call, as the conversion of a method for partitioned problems in GeometricIntegrators does, so
+  a call that is not fully inferred hung. Julia 1.13 is not affected. The constructors build `CT`
+  as `CacheDict{PT, MT}` as before, so the concrete type of an integrator does not change; only a
+  `GeometricIntegrator{MT, PT, CT}` written with a `CT` that is not a `CacheDict{PT, MT}` is
+  accepted where it was refused. A test in `test/integrator.jl` checks that `CT` is bounded by
+  `CacheDict`.
+
+### Changed
+
+* The Solutions page of the manual documents the submodule `GeometricSolutions.ReturnCode` in its
+  own `@docs` block, as on `main`. A GeometricSolutions docstring links to it, and without the
+  block the docs build stopped on the unresolved `@ref`.
 
 
 ## 0.7.5
