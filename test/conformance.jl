@@ -122,6 +122,22 @@ function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:Throw
     throw(Boom())
 end
 
+# A method without a solver whose step throws an exception of a type in a module, whose message
+# begins with the module-qualified name of its type.
+module Faults
+struct Plain <: Exception
+    code::Int
+end
+struct Named <: Exception
+    code::Int
+end
+Base.showerror(io::IO, e::Named) = print(io, "Named: code ", e.code)
+end
+struct ThrowsPlain <: GIB.ODEMethod end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:ThrowsPlain})
+    throw(Faults.Plain(1))
+end
+
 # A method whose own `integrate` returns a solution in Float32 for a problem in Float64.
 struct OwnSolution <: GIB.ODEMethod end
 GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:OwnSolution}) = nothing
@@ -261,8 +277,8 @@ end
     @test v[1].detail == "throws ErrorException: boom; a refusal is an ArgumentError"
     @test all(x -> x.detail == "throws ErrorException: boom", v[2:end])
 
-    # the type of the exception, once, before a message that begins with its name, and before
-    # one that begins with a longer word
+    # the type of the exception, once, before a message that begins with its name, before one
+    # that begins with a longer word, and before one that begins with its qualified name
     v = conformance_violations(ExplicitEuler(), ODES;
         convergence = (; convergence_of(:ode; order = 1)...,
             reference = prob -> throw(DomainError(-1))))
@@ -271,6 +287,10 @@ end
     v = conformance_violations(ThrowsBoom(), ODES)
     @test kinds(v) == [:solution, :solution, :status, :status]
     @test all(x -> x.detail == "throws $(Boom): Boomed", v)
+    v = conformance_violations(ThrowsPlain(), ODES)
+    @test kinds(v) == [:solution, :solution, :status, :status]
+    @test all(x -> x.detail == "throws $(Faults.Plain)(1)", v)
+    @test GIB.Conformance.threw(Faults.Named(1)) == "throws Named: code 1"
 
     # a solution of another element type than the problem's, in q and in p
     v = conformance_violations(OwnSolution(), [oscillator(:ode, Float64)])

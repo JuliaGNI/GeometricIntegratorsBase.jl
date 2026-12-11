@@ -163,10 +163,12 @@ function guarded(f)
     end
 end
 
-# The first line of the message of `e`, after its type where the message does not begin with it.
+# The first line of the message of `e`, after its type where the message does not begin with the
+# type's name or its qualified name.
 function threw(e)
     text = first(split(sprint(showerror, e), '\n'))
-    startswith(text, string(nameof(typeof(e))) * r"(?!\w)") ? "throws $(text)" :
+    names = (string(nameof(typeof(e))), string(typeof(e)))
+    any(name -> startswith(text, name * r"(?!\w)"), names) ? "throws $(text)" :
     "throws $(typeof(e)): $(text)"
 end
 
