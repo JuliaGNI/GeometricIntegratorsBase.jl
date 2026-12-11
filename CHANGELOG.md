@@ -212,11 +212,11 @@ so that a compat-only bump can be told apart from an interface change.
   that `CT` is bounded by `CacheDict`.
 * `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
   variables of different types, so a step of a problem whose variables differ in type, such as
-  an IODE with its algebraic `v`, allocated 160 bytes there, and a step of an IDAE 2368 bytes, at
-  every time step; it now allocates nothing there. Tests in `test/solutionstep.jl` check that it
-  allocates nothing on the solution step of each problem type and on the wrap of a periodic ODE
-  and IDAE, and the per-step test of `test/integrate.jl` runs a PODE, an HODE, an IODE and an LODE
-  besides the ODE.
+  an IODE with its algebraic `v`, allocated 160 bytes there, and a step of a periodic IDAE 2368
+  bytes, at every time step; it now allocates nothing there. Tests in `test/solutionstep.jl`
+  check that it allocates nothing on the solution step of each problem type and on the wrap of a
+  periodic ODE and IDAE, and the per-step test of `test/integrate.jl` runs a PODE, an HODE, an
+  IODE and an LODE besides the ODE.
 
 ### Documentation
 

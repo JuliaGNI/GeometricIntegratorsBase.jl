@@ -681,7 +681,8 @@ steps!(sol, int, N) = step_n!(init(sol, int, 1, N), N)
         (b₁, b₂)
     end
     run!(sol, int, N; kw...) = integrate!(sol, int, 1, N; kw...)
-    # the solution steps of the PODE, HODE, IODE and LODE hold variables of different types
+    # the solution steps of the PODE and HODE hold two variables of one type, and those of
+    # the IODE and LODE three variables of two types
     for (f, m, kw) in ((run!, ImplicitMidpoint(), (;)),
         (run!, ImplicitMidpoint(), (; record = sentinels(100))),
         (run!, ImplicitMidpoint(), (; callback = nop)),
