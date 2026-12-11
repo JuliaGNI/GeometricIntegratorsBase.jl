@@ -213,6 +213,12 @@ so that a compat-only bump can be told apart from an interface change.
 * `enforce_periodicity!` treats each solution variable in a call of its own. It looped over
   variables of different types, so a step of a problem whose variables differ in type, such as
   an IODE with its algebraic `v`, allocated 160 bytes there; it now allocates nothing there.
+* A method without a solver integrates a problem whose data type has no `eps`, such as
+  `Rational{BigInt}`, and each step is exact. `GeometricIntegrator` built `default_options`, which
+  takes `eps(datatype(problem))`, also for `solver = nothing`, whose options are ignored, so
+  `ExplicitEuler` on a `Rational{BigInt}` problem raised a `MethodError` before the first step. It
+  builds the defaults only for a solver. A test in `test/integrators/explicit_euler.jl` integrates
+  ten exact steps of a linear problem.
 
 ### Documentation
 
