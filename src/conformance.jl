@@ -206,6 +206,7 @@ function solution_details(method, prob)
     T = datatype(prob)
     details = String[]
     sol.retcode == ReturnCode.Success || push!(details, "the retcode is $(sol.retcode)")
+    hasproperty(sol, :q) || push!(details, "the solution has no q")
     for key in (:q, :p)
         hasproperty(sol, key) || continue
         series = getproperty(sol, key)

@@ -7,6 +7,7 @@ using Base.CoreLogging: NullLogger, with_logger
 import GeometricSolvers
 
 using GeometricIntegratorsBase.Conformance: conformance_violations, test_conformance
+using GeometricSolutions: ReturnCode
 
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
@@ -182,6 +183,11 @@ function GIB.integrate(::PODEProblem, ::OwnSolution; kwargs...)
         oscillator(:pode, Float32), SymplecticEulerA())
 end
 
+# A method whose own `integrate` returns a successful solution without `q`.
+struct NoQ <: GIB.ODEMethod end
+GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:NoQ}) = nothing
+GIB.integrate(::ODEProblem, ::NoQ; kwargs...) = (; retcode = ReturnCode.Success)
+
 # A method without a solver that counts its steps and leaves the state unchanged.
 const STEPS = Ref(0)
 struct Counted <: GIB.ODEMethod end
@@ -348,6 +354,11 @@ end
     v = conformance_violations(OwnSolution(), [oscillator(:pode, Float64)])
     @test occursin("p is not of the element type Float64", v[1].detail)
 
+    # a successful solution without q
+    v = conformance_violations(NoQ(), [oscillator(:ode, Float64)])
+    @test kinds(v) == [:solution, :float32]
+    @test v[1].detail == "the solution has no q"
+
     # each ratio lies within atol of 2^order: one ratio outside is a violation
     @test kinds(conformance_violations(ExplicitEuler(), ODES;
         convergence = (; convergence_of(:ode; order = 1)..., atol = 0.03))) == [:order]
@@ -406,12 +417,6 @@ end
 
     # an empty list of unsupported problems gives no :refused entry
     @test conformance_violations(ImplicitMidpoint(), ODES; unsupported = ()) == []
-
-    # the defaults of the timesteps and the tolerance: ExplicitEuler's ratios 2.05 and 2.03 lie
-    # within 0.2 of 2, and a tighter tolerance refuses them
-    @test conformance_violations(ExplicitEuler(), ODES;
-        convergence = (; convergence_of(:ode; order = 1)..., atol = 0.01)) |> kinds ==
-          [:order]
 
     # an exception out of the problem or the reference is an :order violation naming its type
     v = conformance_violations(ExplicitEuler(), ODES;
