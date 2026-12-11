@@ -199,7 +199,8 @@ so that a compat-only bump can be told apart from an interface change.
   `GeometricSolvers.SolverStatus{datatype(prob)}` with a solver and `nothing` without one),
   `:float32` (a supported problem is a `Float32` problem), and `:order`, only where `convergence =
   (; order, problem, reference, timesteps = (0.1, 0.05, 0.025), atol = 0.2)` is given (each ratio
-  of the errors of consecutive timesteps lies within `atol` of `2^order`). An exception in a check
+  `errᵢ / errᵢ₊₁` of the errors of consecutive timesteps lies within `atol` of
+  `(Δtᵢ / Δtᵢ₊₁)^order`, which is `2^order` for the default timesteps). An exception in a check
   is a violation of that check that names its type; an `InterruptException` is thrown again. An
   empty `supported`, a `convergence` that is no `NamedTuple`, and one that lacks `order`,
   `problem` or `reference`, has another key or fewer than two timesteps, raise an

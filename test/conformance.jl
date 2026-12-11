@@ -359,9 +359,21 @@ end
     @test kinds(v) == [:solution, :float32]
     @test v[1].detail == "the solution has no q"
 
-    # each ratio lies within atol of 2^order: one ratio outside is a violation
+    # each ratio lies within atol of (Δtᵢ/Δtᵢ₊₁)^order: one ratio outside is a violation
     @test kinds(conformance_violations(ExplicitEuler(), ODES;
         convergence = (; convergence_of(:ode; order = 1)..., atol = 0.03))) == [:order]
+
+    # steps that do not halve: the step ratio 4 gives an error ratio near 4 at order 1, which
+    # lies within atol of 4^1 and not of 4^2
+    quarter = (; convergence_of(:ode; order = 1)..., timesteps = (0.1, 0.025))
+    single = [oscillator(:ode, Float32)]
+    @test conformance_violations(ExplicitEuler(), single; convergence = quarter) == []
+    @test kinds(conformance_violations(ExplicitEuler(), single;
+        convergence = (; quarter..., order = 2))) == [:order]
+    # a later ratio outside is a violation where the first lies inside: at order 2, the steps
+    # 0.1, 0.1 give the ratio 1 = 1^2, and the steps 0.1, 0.05 a ratio near 2, far from 2^2
+    @test kinds(conformance_violations(ExplicitEuler(), single;
+        convergence = (; quarter..., order = 2, timesteps = (0.1, 0.1, 0.05)))) == [:order]
 
     # the default tolerance is 0.2, and the default timesteps are 0.1, 0.05 and 0.025: the
     # ratios 2.05 and 2.03 lie more than 0.2 and less than 0.3 from 2.3

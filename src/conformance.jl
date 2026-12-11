@@ -61,8 +61,9 @@ says.
 `(; order, problem, reference, timesteps = (0.1, 0.05, 0.025), atol = 0.2)`. For each `Δt` of
 `timesteps`, `problem(Δt)` builds a problem and `reference(prob)` its reference solution; the
 error of a run is the larger of the maximum relative errors of `q` and `p`
-(`GeometricSolutions.relative_maximum_error`), and each ratio of the errors of consecutive
-timesteps lies within `atol` of `2^order`.
+(`GeometricSolutions.relative_maximum_error`), and each ratio `errᵢ / errᵢ₊₁` of the errors of
+consecutive timesteps lies within `atol` of `(Δtᵢ / Δtᵢ₊₁)^order`, which is `2^order` for the
+default timesteps.
 
 An empty `supported`, a `convergence` that lacks `order`, `problem` or `reference`, has another
 key or fewer than two `timesteps`, and a `convergence` that is no `NamedTuple` raise an
@@ -238,9 +239,10 @@ function order_details(method, convergence)
         maxerror(integrate(prob, method), reference(prob))
     end
     ratios = [errors[i] / errors[i + 1] for i in 1:(length(errors) - 1)]
-    all(r -> abs(r - 2^order) ≤ atol, ratios) ? String[] :
+    expected = [(timesteps[i] / timesteps[i + 1])^order for i in 1:(length(timesteps) - 1)]
+    all(abs.(ratios .- expected) .≤ atol) ? String[] :
     ["the error ratios $(ratios) at the timesteps $(timesteps) do not all lie within $(atol) " *
-     "of 2^$(order) = $(2^order)"]
+     "of the step ratios to the power $(order), $(expected)"]
 end
 
 function maxerror(sol, ref)
