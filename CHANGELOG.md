@@ -93,10 +93,10 @@ so that a compat-only bump can be told apart from an interface change.
   initial states of other axes, raises an `ArgumentError` that starts
   `the members of an ensemble share one integrator: ` before the first step of any member. An
   ensemble refuses `callback` with an `ArgumentError`, as it refuses `record`. `initmethod`,
-  `CacheDict`, `default_solver` and `default_options` run once, for the first member, where they
-  ran once per member: a method whose `initmethod` stores member data, such as a parameter, in the
-  method it returns, whose caches keep member data, or whose `default_solver` or
-  `default_options` reads member data, integrates every
+  `CacheDict`, `default_solver` and, for a solver, `default_options` run once, for the first
+  member, where they ran once per member: a method whose `initmethod` stores member data, such
+  as a parameter, in the method it returns, whose caches keep member data, or whose
+  `default_solver` or `default_options` reads member data, integrates every
   member with the first member's data. No method of this package does so; the docstring of
   `integrate` states the restriction.
 * `CacheDict` has the type parameters `PT, MT, CT` and the fields `problem`, `method`, `cache` and
@@ -244,6 +244,12 @@ so that a compat-only bump can be told apart from an interface change.
   check that it allocates nothing on the solution step of each problem type and on the wrap of a
   periodic ODE and IDAE, and the per-step test of `test/integrate.jl` runs a PODE, an HODE, an
   IODE and an LODE besides the ODE.
+* A method without a solver integrates a problem whose data type has no `eps`, such as
+  `Rational{BigInt}`, and each step is exact. `GeometricIntegrator` built `default_options`, which
+  takes `eps(datatype(problem))`, also for `solver = nothing`, whose options are ignored, so
+  `ExplicitEuler` on a `Rational{BigInt}` problem raised a `MethodError` before the first step. It
+  builds the defaults only for a solver. A test in `test/integrators/explicit_euler.jl` integrates
+  ten exact steps of a linear problem.
 
 ### Documentation
 

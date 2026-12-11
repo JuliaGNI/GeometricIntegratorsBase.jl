@@ -21,6 +21,8 @@ GeometricIntegrator(problem::EquationProblem, method::GeometricMethod; solver = 
 `ArgumentError`. A method that solves a nonlinear system refuses `nothing`, and a method that
 solves none refuses a `GeometricSolvers.NonlinearMethod`. The `options` are merged into
 `default_options(method, problem)` and build the solver's `GeometricSolvers.Options`.
+`default_options` is called only for a `GeometricSolvers.NonlinearMethod`, so a method without a
+solver integrates a problem whose data type has no `eps`, such as `Rational{BigInt}`.
 
 The solver is built at construction, typed by the parameters of a step,
 `(sol, params, withoutsolver(int))`. The residual receives the integrator without its solver,
@@ -54,8 +56,11 @@ function GeometricIntegrator(
 )
     view = GeometricIntegrator(problem, method, caches, nothing, iguess)
     p = step_parameters(solvermethod, view)
-    solver = initsolver(solvermethod, method, caches, p;
-        merge(default_options(method, problem), options)...)
+    # only a nonlinear solver reads the options, so the defaults are built only for one: they take
+    # the `eps` of the data type, which an exact type such as `Rational{BigInt}` does not have
+    solveroptions = solvermethod isa GeometricSolvers.NonlinearMethod ?
+                    merge(default_options(method, problem), options) : options
+    solver = initsolver(solvermethod, method, caches, p; solveroptions...)
     GeometricIntegrator(problem, method, caches, solver, iguess)
 end
 
@@ -190,10 +195,10 @@ and the warnings back off per member; with `:error`, the first failure throws.
 An ensemble takes no record and no callback, and its members share one problem type and the
 axes of the initial state; anything else raises an `ArgumentError` before the first step of any
 member. The members also share the method, the caches and the solver of the first member:
-`initmethod`, `CacheDict`, `default_solver` and `default_options` run once, for the first
-member. So none of them may depend on member data, such as a parameter or an initial state: the
-method that `initmethod` returns, its caches, and the solver with its options are the first
-member's for every member.
+`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run once, for
+the first member. So none of them may depend on member data, such as a parameter or an initial
+state: the method that `initmethod` returns, its caches, and the solver with its options are the
+first member's for every member.
 """
 function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
     solve!(init(problem, method; kwargs...))
