@@ -119,7 +119,9 @@ where it fails with an error that gives no hint as to why.
 `initsolver` is public and not exported. A package adds a method for its own method type where
 the solver depends on the element type of the problem or on an option, and writes
 `GeometricIntegratorsBase.initsolver(…) = …`; a solver that depends on the method alone is the
-answer of `default_solver`.
+answer of `default_solver`. Such a method types `solver` as well as `method`, for example as
+`solver::GeometricSolvers.NonlinearMethod`: with an untyped `solver` it is ambiguous with the
+generic methods.
 """
 function initsolver(::Nothing, method::GeometricMethod, caches::CacheDict, p; options...)
     ismissing(nlsolution(caches)) || throw(ArgumentError(
