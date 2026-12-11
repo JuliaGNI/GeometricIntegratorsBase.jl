@@ -184,11 +184,38 @@ so that a compat-only bump can be told apart from an interface change.
   its own types the solver by parameters with an extra element, such as a stage index; the
   constructor of `GeometricIntegrator` calls it once, and a run and an ensemble call it no more.
   Its docstring states this contract.
+* The submodule `GeometricIntegratorsBase.Conformance`, `public` and not exported, is the
+  conformance test of a method for its author, on the author's problems. It exports
+  `conformance_violations(method, supported; unsupported = (), convergence = nothing)`, which
+  returns a `Vector` of `(; check, problem, detail)`, empty for a conforming method, and
+  `test_conformance` with the same arguments, which runs one `@testset` named after the method
+  with one `@test` per check and problem and returns it. The checks are `:interface` (the entries
+  of `GeometricBase.interface_violations(method)`), `:refused` (each unsupported problem raises an
+  `ArgumentError` that names the equation and the method, as the caller passes it or as
+  `initmethod(method, prob)` returns it; an exception out of `initmethod` is the refusal, and
+  then only the caller's name counts), `:solution` (each supported problem
+  integrates to `ReturnCode.Success` with a finite `q`, and `p` where the solution has it, of the
+  element type `datatype(prob)`), `:status` (`step!(init(prob, method))` returns a
+  `GeometricSolvers.SolverStatus{datatype(prob)}` with a solver and `nothing` without one),
+  `:float32` (a supported problem is a `Float32` problem), and `:order`, only where `convergence =
+  (; order, problem, reference, timesteps = (0.1, 0.05, 0.025), atol = 0.2)` is given (each ratio
+  `errᵢ / errᵢ₊₁` of the errors of consecutive timesteps lies within `atol` of
+  `(Δtᵢ / Δtᵢ₊₁)^order`, which is `2^order` for the default timesteps). An exception in a check
+  is a violation of that check that names its type; an `InterruptException` is thrown again. An
+  empty `supported`, a `convergence` that is no `NamedTuple`, and one that lacks `order`,
+  `problem` or `reference`, has another key or fewer than two timesteps, raise an
+  `ArgumentError` before any problem is integrated. The common tests of the methods of this
+  package run `test_conformance`, with `Float32` problems.
+* `initsolver(solver, method, caches, p; options...)` is `public`, not exported, and has a
+  docstring. It is the hook for a solver that depends on the element type of the problem or on an
+  option: a package adds a method of `GeometricIntegratorsBase.initsolver` for its own method type.
+  Its methods are unchanged.
 
 ### Compatibility
 
 * CommonSolve is a dependency, with the compat bound 0.2.4, the first release that defines
   `step!` beside `init` and `solve!`.
+* `Test` is a dependency, for the submodule `Conformance`.
 * The version in `Project.toml` is 0.8.0, so that a package that resolves `main` of this
   package through a `[sources]` entry before the release meets a compat bound of 0.8.
 * The compat bound of GeometricSolutions rises to 0.7.4, the first release whose
