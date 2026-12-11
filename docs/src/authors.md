@@ -27,6 +27,8 @@ method in this package.
 | `solversize(method, problem)` | the size of the nonlinear system, which scales the default `f_abstol` |
 | `Cache{ST}(problem, method)` and `CacheType(ST, problem, method)` | the cache of the data type `ST`, and its type |
 | `nlsolution(cache)` | the vector of the unknowns of the nonlinear system in the cache |
+| `default_iguess(method)` | the initial guess or extrapolation that the integrator holds in its field `iguess`, such as `HermiteExtrapolation()`; the generic method gives `NoInitialGuess()` |
+| `initial_guess!(sol, history, params, int)` | the start of the nonlinear solve in `nlsolution(int)`, from the history of the step and `iguess(int)`, before each step; the generic method does nothing |
 | `residual!(b, x, sol, params, int)` | the residual of the nonlinear system at `x` |
 | `update!(sol, params, x, int)` | the new solution from the solution `x` of the nonlinear system |
 | `integrate_step!(sol, history, params, int)` | one step; the generic step calls `solve_step!(int, sol, params)` and then `update!` |
@@ -112,8 +114,8 @@ among `supported`, and, where `convergence` is given, the order of convergence.
 
 In the tests of a package that defines a method `MyMethod` of order 2 for ODEs, with its own
 functions `ode(T; timestep)`, which builds an `ODEProblem` of the data type `T` with a default
-time step or the given one, `pode(T)`, which
-builds a `PODEProblem`, and `exact_solution(prob)`, which returns the exact solution of a problem:
+time step or the given one, `pode(T)`, which builds a `PODEProblem`, and `exact_solution(prob)`,
+which returns the exact solution of a problem:
 
 ```julia
 using Test
