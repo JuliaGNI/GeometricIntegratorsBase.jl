@@ -75,4 +75,19 @@ end
         # the implicit method evaluates at the end of the step instead, and so must differ
         @test integrate(prob, ImplicitEuler()).q[end] != sol.q[end]
     end
+
+    @testset "Exact Data Type" begin
+        # a method without a nonlinear solver builds no solver options, so a data type that has
+        # no `eps` integrates, and each step is exact: ten steps of q̇ = Aq with A = [0 1; -1 0]
+        # are (I + hA)¹⁰ q₀. The time is a `Rational{Int}`, because the time series of
+        # GeometricSolutions takes no `Rational{BigInt}` time.
+        Q = Rational{BigInt}
+        h = 1 // 10
+        exact_v(v, t, q, params) = (v[1] = q[2]; v[2] = -q[1]; nothing)
+        prob = ODEProblem(exact_v, (0 // 1, 1 // 1), h, Q[1, 0])
+        sol = integrate(prob, ExplicitEuler())
+
+        @test eltype(sol.q[end]) === Q
+        @test sol.q[end] == Q[1 h; -h 1]^10 * Q[1, 0]
+    end
 end
