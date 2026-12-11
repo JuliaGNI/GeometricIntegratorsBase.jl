@@ -1,7 +1,8 @@
 using GeometricIntegratorsBase
 using GeometricEquations
-using Logging
 using Test
+
+using Base.CoreLogging: NullLogger, with_logger
 
 import GeometricSolvers
 
@@ -54,6 +55,30 @@ function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
     throw(ArgumentError("refused"))
 end
 
+# A method without a solver that integrates an ODE and refuses the other kinds with a message that
+# names the method or the equation, but not both as whole words.
+struct HalfNamed <: GIB.ODEMethod end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:HalfNamed, <:ODEProblem})
+    nothing
+end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:HalfNamed, <:PODEProblem})
+    throw(ArgumentError("HalfNamed refuses this"))
+end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:HalfNamed, <:HODEProblem})
+    throw(ArgumentError("refuses HODE"))
+end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:HalfNamed, <:IODEProblem})
+    throw(ArgumentError("HalfNamedMethod refuses IODE"))
+end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{
+        <:HalfNamed, <:LODEProblem})
+    throw(ArgumentError("HalfNamed refuses ILODE"))
+end
+
 # A method without a solver whose step writes `NaN`.
 struct NaNStep <: GIB.ODEMethod end
 function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:NaNStep})
@@ -87,6 +112,15 @@ GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:Float64Status}
 # A method without a solver whose step throws an exception other than an ArgumentError.
 struct Throws <: GIB.ODEMethod end
 GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:Throws}) = error("boom")
+
+# A method without a solver whose step throws an exception whose message begins with the name of
+# its type inside a longer word.
+struct Boom <: Exception end
+Base.showerror(io::IO, ::Boom) = print(io, "Boomed")
+struct ThrowsBoom <: GIB.ODEMethod end
+function GIB.integrate_step!(sol, history, params, ::GeometricIntegrator{<:ThrowsBoom})
+    throw(Boom())
+end
 
 # A method whose own `integrate` returns a solution in Float32 for a problem in Float64.
 struct OwnSolution <: GIB.ODEMethod end
@@ -157,6 +191,29 @@ end
     @test kinds(conformance_violations(Mute(), ODES;
         unsupported = [oscillator(:pode, Float64)])) == [:refused]
 
+    # a refusal that names the method alone, the equation alone, or one of them only inside a
+    # longer word
+    for (kind, unnamed) in ((:pode, "PODE"), (:hode, "HalfNamed"), (:iode, "HalfNamed"),
+        (:lode, "LODE"))
+        v = conformance_violations(HalfNamed(), ODES; unsupported = [oscillator(kind, Float64)])
+        @test kinds(v) == [:refused]
+        @test startswith(only(v).detail, "the ArgumentError does not name $(unnamed): ")
+    end
+
+    # an order of convergence of p other than that of q: a reference whose p is off by a
+    # constant leaves an error of p that does not shrink with the timestep
+    shifted_p = function (prob)
+        ref = exact_solution(prob)
+        for i in eachindex(ref.p)
+            ref.p[i] .+= 0.1
+        end
+        ref
+    end
+    v = conformance_violations(SymplecticEulerA(),
+        [oscillator(:pode, Float64), oscillator(:pode, Float32)];
+        convergence = (; convergence_of(:pode; order = 1)..., reference = shifted_p))
+    @test kinds(v) == [:order]
+
     # a step that writes NaN ends each run Unstable, without an exception
     v = with_logger(NullLogger()) do
         conformance_violations(NaNStep(), ODES)
@@ -177,7 +234,10 @@ end
     v = conformance_violations(BadDefault(), ODES)
     @test kinds(v) == [:interface, :solution, :solution, :status, :status]
     @test v[1].detail == "default_solver: type: answers a value of type Int64"
-    @test all(x -> occursin("ArgumentError", x.detail), v[2:end])
+    @test all(
+        x -> startswith(x.detail, "throws ArgumentError: ") &&
+             !occursin("ArgumentError: ArgumentError", x.detail),
+        v[2:end])
 
     @test v isa
           Vector{NamedTuple{(:check, :problem, :detail), Tuple{Symbol, String, String}}}
@@ -200,6 +260,17 @@ end
     @test kinds(v) == [:refused, :solution, :solution, :status, :status]
     @test v[1].detail == "throws ErrorException: boom; a refusal is an ArgumentError"
     @test all(x -> x.detail == "throws ErrorException: boom", v[2:end])
+
+    # the type of the exception, once, before a message that begins with its name, and before
+    # one that begins with a longer word
+    v = conformance_violations(ExplicitEuler(), ODES;
+        convergence = (; convergence_of(:ode; order = 1)...,
+            reference = prob -> throw(DomainError(-1))))
+    @test kinds(v) == [:order]
+    @test only(v).detail == "throws DomainError with -1:"
+    v = conformance_violations(ThrowsBoom(), ODES)
+    @test kinds(v) == [:solution, :solution, :status, :status]
+    @test all(x -> x.detail == "throws $(Boom): Boomed", v)
 
     # a solution of another element type than the problem's, in q and in p
     v = conformance_violations(OwnSolution(), [oscillator(:ode, Float64)])

@@ -38,7 +38,8 @@ of the checks:
 
 - `:interface`, once: one entry per entry of `GeometricBase.interface_violations(method)`.
 - `:refused`, per problem of `unsupported`: `integrate(prob, method)` raises an `ArgumentError`
-  whose message names `nameof(typeof(method))` and `nameof(typeof(equation(prob)))`.
+  whose message names `nameof(typeof(method))` and `nameof(typeof(equation(prob)))`, each as a
+  whole word.
 - `:solution`, per problem of `supported`: `integrate(prob, method)` returns a solution whose
   `retcode` is `ReturnCode.Success`, and whose `q`, and `p` where the solution has it, are finite
   and of the element type `datatype(prob)`.
@@ -162,8 +163,11 @@ function guarded(f)
     end
 end
 
+# The first line of the message of `e`, after its type where the message does not begin with it.
 function threw(e)
-    "throws $(typeof(e)): " * first(split(sprint(showerror, e), '\n'))
+    text = first(split(sprint(showerror, e), '\n'))
+    startswith(text, string(nameof(typeof(e))) * r"(?!\w)") ? "throws $(text)" :
+    "throws $(typeof(e)): $(text)"
 end
 
 function interface_details(method)
@@ -180,7 +184,7 @@ function refused_details(method, prob)
         e
     end
     e isa ArgumentError || return [threw(e) * "; a refusal is an ArgumentError"]
-    unnamed = filter(name -> !occursin(name, e.msg), names)
+    unnamed = filter(name -> !occursin(r"(?<!\w)" * name * r"(?!\w)", e.msg), names)
     isempty(unnamed) ? String[] :
     ["the ArgumentError does not name $(join(unnamed, " and ")): $(e.msg)"]
 end

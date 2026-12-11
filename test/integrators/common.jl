@@ -131,6 +131,10 @@ end
                 convergence = (; order = integrator.order,
                     problem = Δt -> PROBLEMS[kind](; timestep = Δt),
                     reference = exact_solution, timesteps = TIMESTEPS))
+
+            # the solution covers the whole time span
+            sol = integrate(float64(kind), integrator.method)
+            @test length(sol.q) == length(sol.t)
         end
     end
 
