@@ -7,6 +7,18 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## 0.7.7
+
+### Fixes
+
+* A method without a nonlinear solver integrates a problem whose data type has no `eps`, such as
+  `Rational{BigInt}`, and each step is exact. `GeometricIntegrator` built `default_options`, which
+  takes `eps(datatype(problem))`, for every solver method, also for `NoSolver()`, which ignores
+  the options, so `ExplicitEuler` on a `Rational{BigInt}` problem raised a `MethodError` before
+  the first step. It no longer builds the defaults for `NoSolver()`. A test in
+  `test/integrators/explicit_euler.jl` integrates ten exact steps of a linear problem.
+
+
 ## 0.7.6
 
 ### Fixes

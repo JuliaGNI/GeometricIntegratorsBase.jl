@@ -46,7 +46,11 @@ function GeometricIntegrator(
         caches = CacheDict(problem, method),
         options...
 )
-    solver = initsolver(solvermethod, method, caches; merge(default_options(method, problem), options)...)
+    # `NoSolver()` ignores the options, so the defaults are not built for it: they take the `eps`
+    # of the data type, which an exact type such as `Rational{BigInt}` does not have
+    solveroptions = solvermethod isa NoSolver ? options :
+                    merge(default_options(method, problem), options)
+    solver = initsolver(solvermethod, method, caches; solveroptions...)
     GeometricIntegrator(problem, method, caches, solver, iguess, SolverState(solver))
 end
 
