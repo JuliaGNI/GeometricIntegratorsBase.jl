@@ -102,9 +102,9 @@ takes the remaining steps and returns the solution. `integrate(problem, method)`
 `integrate(ensemble, method)` builds one integrator from the first member of the ensemble, and
 integrates each member with the view that `memberintegrator(int, member)` returns. The method for a
 `GeometricIntegrator` shares the method, the caches, the solver and the initial guess of the
-integrator, and carries the member's problem. An integrator type whose view must carry more, such
-as a sub-integrator, or that is no `GeometricIntegrator`, adds a method of `memberintegrator` for
-its type; without one, an ensemble raises a `MethodError` of `memberintegrator`.
+integrator, and carries the member's problem. An integrator type that is no `GeometricIntegrator`,
+such as an integrator that wraps a sub-integrator, adds a method of `memberintegrator` for its type;
+without one, an ensemble raises a `MethodError` of `memberintegrator`.
 
 ```@docs
 AbstractGeometricIntegrator

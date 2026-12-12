@@ -6,7 +6,8 @@ The supertype of `GeometricIntegrator` and of the integrator types of other pack
 step a solution through `integrate!`, such as an integrator that wraps a `GeometricIntegrator`.
 `init` takes any subtype of it that implements the functions that `init` and `integrate!` call
 on an integrator: `problem`, `method`, `cache`, `initial_guess!` and `integrate_step!`, and
-`solver` where it has a solver.
+`solver` where it has a solver. `integrate(ensemble, method)` takes a subtype that is no
+`GeometricIntegrator` only with a method of [`memberintegrator`](@ref) for it.
 """
 abstract type AbstractGeometricIntegrator <: AbstractIntegrator end
 
@@ -249,8 +250,8 @@ and integrates the member with the integrator that it returns.
 
 The method for a `GeometricIntegrator` returns a `GeometricIntegrator` with the problem `member`
 and the method, the caches, the solver and the initial guess of `int`, shared and not copied.
-A package whose integrator type is no `GeometricIntegrator`, or whose member view carries more
-than these five fields, such as a sub-integrator, adds a method for its type:
+A package whose integrator type is no `GeometricIntegrator`, such as an integrator that wraps a
+sub-integrator, adds a method for its type:
 `GeometricIntegratorsBase.memberintegrator(int::MyIntegrator, member) = …`. An integrator type
 without a method raises a `MethodError` of `memberintegrator`.
 """
