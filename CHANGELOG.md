@@ -14,9 +14,9 @@ so that a compat-only bump can be told apart from an interface change.
 * The abstract type `AbstractGeometricIntegrator <: AbstractIntegrator`, the new supertype of
   `GeometricIntegrator`. `init(solution, integrator)` and `init(integrator)` take any subtype of
   it, not only a `GeometricIntegrator`: an integrator type of another package, such as a wrapper
-  of a `GeometricIntegrator`, subtypes it and no longer defines its own two `init` methods. The
-  supertype is owned here, so these methods are no type piracy on CommonSolve's `init` and
-  GeometricBase's `AbstractIntegrator`.
+  of a `GeometricIntegrator`, that subtypes `AbstractGeometricIntegrator` needs no `init` methods
+  of its own. The supertype is owned here, so these methods are no type piracy on CommonSolve's
+  `init` and GeometricBase's `AbstractIntegrator`.
 
 ### Documentation
 

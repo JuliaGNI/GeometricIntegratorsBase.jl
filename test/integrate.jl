@@ -485,23 +485,31 @@ function takes_integrator(m)
     T !== Any && typeintersect(T, GeometricIntegrator) !== Union{}
 end
 # the functions are skipped by identity, not by name: a generated binding of the module can hold
-# one of them under another name
+# one of them under another name, and each function is forwarded once
 const Unwrapped = (integrate_step!, integrate!, integrate, init, step!, solve!)
+const NoMethodUnwrapped = (
+    GeometricIntegratorsBase.method, GeometricIntegratorsBase.stepname)
+const Forwarded = Set{Function}()
 for s in names(GeometricIntegratorsBase; all = true, imported = true)
     isdefined(GeometricIntegratorsBase, s) || continue
     f = getfield(GeometricIntegratorsBase, s)
     any(g -> f === g, Unwrapped) && continue
     f isa Function && any(takes_integrator, methods(f)) || continue
+    f in Forwarded && continue
+    push!(Forwarded, f)
     @eval function GeometricIntegratorsBase.$s(w::Wrappers)
         GeometricIntegratorsBase.$s(w.int)
     end
-    s in (:method, :stepname) && continue
+    any(g -> f === g, NoMethodUnwrapped) && continue
     @eval function GeometricIntegratorsBase.$s(w::NoMethod)
         GeometricIntegratorsBase.$s(w.int)
     end
 end
 function GeometricIntegratorsBase.initial_guess!(x, h, p, w::Union{Wrappers, NoMethod})
     GeometricIntegratorsBase.initial_guess!(x, h, p, w.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, w::Wrapped)
+    GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
 end
 function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoMethod)
     GeometricIntegratorsBase.integrate_step!(x, h, p, w.int)
@@ -801,7 +809,18 @@ end
     run = init(w)
     @test run.integrator === w
     @test run.solution !== sol
+    @test run.solution.t == sol.t
     @test run.n == 0
+    # the run of the wrapper takes the steps of the wrapped integrator
+    good = GeometricIntegrator(prob, ImplicitMidpoint())
+    ref = solve!(init(good))
+    wsol = solve!(init(Wrapped(good)))
+    @test ref.retcode === RC.Success
+    @test wsol.retcode === RC.Success
+    @test counts(wsol.stats) == counts(ref.stats)
+    @test wsol.stats.naccept == ntime(wsol)
+    @test isapprox(wsol.q[end], ref.q[end]; rtol = 8 * eps())
+    @test wsol.q[end] != wsol.q[0]
     run = init(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
     @test run.integrator isa GeometricIntegrator
     @test run.n == 0

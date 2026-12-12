@@ -4,8 +4,9 @@ AbstractGeometricIntegrator
 
 The supertype of `GeometricIntegrator` and of the integrator types of other packages that
 step a solution through `integrate!`, such as an integrator that wraps a `GeometricIntegrator`.
-`init` takes any subtype of it that implements the functions that `integrate!` calls on an
-integrator, `problem` among them.
+`init` takes any subtype of it that implements the functions that `init` and `integrate!` call
+on an integrator: `problem`, `method`, `cache`, `initial_guess!` and `integrate_step!`, and
+`solver` where it has a solver.
 """
 abstract type AbstractGeometricIntegrator <: AbstractIntegrator end
 
