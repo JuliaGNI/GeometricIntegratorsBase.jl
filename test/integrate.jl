@@ -472,17 +472,25 @@ struct NoMethod{I <: GeometricIntegratorsBase.AbstractIntegrator} <:
     int::I
 end
 
-const Wrappers = Union{NoBracket, Raises, NoStatus, AnyValue}
+# a wrapper integrator of the supertype that `init` takes
+struct Wrapped{I <: GeometricIntegrator} <: AbstractGeometricIntegrator
+    int::I
+end
+
+const Wrappers = Union{NoBracket, Raises, NoStatus, AnyValue, Wrapped}
 
 function takes_integrator(m)
     m.nargs == 2 || return false
     T = Base.unwrap_unionall(m.sig).parameters[2]
     T !== Any && typeintersect(T, GeometricIntegrator) !== Union{}
 end
+# the functions are skipped by identity, not by name: a generated binding of the module can hold
+# one of them under another name
+const Unwrapped = (integrate_step!, integrate!, integrate, init, step!, solve!)
 for s in names(GeometricIntegratorsBase; all = true, imported = true)
-    s in (:integrate_step!, :integrate!, :integrate, :init, :step!, :solve!) && continue
     isdefined(GeometricIntegratorsBase, s) || continue
     f = getfield(GeometricIntegratorsBase, s)
+    any(g -> f === g, Unwrapped) && continue
     f isa Function && any(takes_integrator, methods(f)) || continue
     @eval function GeometricIntegratorsBase.$s(w::Wrappers)
         GeometricIntegratorsBase.$s(w.int)
@@ -781,6 +789,19 @@ end
     @test run.integrator === int
     @test run.solution !== sol
     @test all(iszero, run.solution.q[1])
+    # init takes any AbstractGeometricIntegrator, and no other AbstractIntegrator
+    @test GeometricIntegrator <: AbstractGeometricIntegrator
+    @test !applicable(init, sol, AnyValue(int))
+    @test !applicable(init, AnyValue(int))
+    w = Wrapped(int)
+    run = init(sol, w, 5, 10)
+    @test run.integrator === w
+    @test run.solution === sol
+    @test run.n == 4
+    run = init(w)
+    @test run.integrator === w
+    @test run.solution !== sol
+    @test run.n == 0
     run = init(prob, ImplicitMidpoint(); max_iterations = 1, TOL0...)
     @test run.integrator isa GeometricIntegrator
     @test run.n == 0

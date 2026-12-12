@@ -108,7 +108,7 @@ export cache, nlsolution
 
 include("cache.jl")
 
-export GeometricIntegrator
+export AbstractGeometricIntegrator, GeometricIntegrator
 export integrate, integrate!, integrate_step!
 
 include("integrate.jl")

@@ -1,5 +1,15 @@
 
 """
+AbstractGeometricIntegrator
+
+The supertype of `GeometricIntegrator` and of the integrator types of other packages that
+step a solution through `integrate!`, such as an integrator that wraps a `GeometricIntegrator`.
+`init` takes any subtype of it that implements the functions that `integrate!` calls on an
+integrator, `problem` among them.
+"""
+abstract type AbstractGeometricIntegrator <: AbstractIntegrator end
+
+"""
 GeometricIntegrator
 
 Collects all data structures needed by an integrator:
@@ -37,7 +47,7 @@ struct GeometricIntegrator{
     CT <: CacheDict,
     ST <: Union{Nothing, GeometricSolvers.NonlinearSolver},
     IT <: Union{InitialGuess, Extrapolation}
-} <: AbstractIntegrator
+} <: AbstractGeometricIntegrator
     problem::PT
     method::MT
     caches::CT
@@ -132,9 +142,9 @@ initial_guess!(sol, history, params, ::GeometricIntegrator) = nothing
 
 """
 ```julia
-init(solution, integrator::GeometricIntegrator, n₁ = 1, n₂ = ntime(solution);
+init(solution, integrator::AbstractGeometricIntegrator, n₁ = 1, n₂ = ntime(solution);
     on_failure = :warn, record = nothing, callback = nothing, kwargs...)
-init(integrator::GeometricIntegrator; on_failure = :warn, record = nothing,
+init(integrator::AbstractGeometricIntegrator; on_failure = :warn, record = nothing,
     callback = nothing, kwargs...)
 init(problem, method::GeometricMethod; on_failure = :warn, record = nothing,
     callback = nothing, kwargs...)
@@ -143,7 +153,7 @@ init(problem, method::GeometricMethod; on_failure = :warn, record = nothing,
 Return a new [`IntegratorRun`](@ref) of `integrator` over the steps `n₁:n₂` into `solution`,
 before its first step: `n == n₁ - 1`, `done == false`, `retcode` is
 `GeometricSolutions.ReturnCode.Default` and `stats` is empty. `init(integrator)` builds a new
-solution of the integrator's problem, and `init(problem, method)` builds a `GeometricIntegrator`
+solution of `problem(integrator)`, and `init(problem, method)` builds a `GeometricIntegrator`
 of `method` for `problem` with the keywords `kwargs`.
 
 `on_failure`, `record` and `callback` are those of `integrate!`. `init` checks the range, and
@@ -154,12 +164,14 @@ stats, and builds the solution step with the other keywords. It takes no step.
 `init` on an `EnsembleProblem` raises an `ArgumentError`: an ensemble has no single run, and
 `integrate(ensemble, method)` integrates its members.
 """
-function init(sol::GeometricSolution, int::GeometricIntegrator, n₁::Int = 1,
+function init(sol::GeometricSolution, int::AbstractGeometricIntegrator, n₁::Int = 1,
         n₂::Int = ntime(sol); kwargs...)
     IntegratorRun(sol, int, n₁, n₂; kwargs...)
 end
 
-init(int::GeometricIntegrator; kwargs...) = init(Solution(problem(int)), int; kwargs...)
+function init(int::AbstractGeometricIntegrator; kwargs...)
+    init(Solution(problem(int)), int; kwargs...)
+end
 
 function init(problem::AbstractProblem, method::GeometricMethod;
         on_failure = :warn, record = nothing, callback = nothing, kwargs...)

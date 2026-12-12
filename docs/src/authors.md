@@ -93,11 +93,15 @@ integrate!
 A run can be taken step by step. `init(problem, method)` returns an [`IntegratorRun`](@ref)
 before its first step, `step!(run)` takes one step and returns its status, and `solve!(run)`
 takes the remaining steps and returns the solution. `integrate(problem, method)` is
-`solve!(init(problem, method))`.
+`solve!(init(problem, method))`. An integrator type of another package, such as a wrapper of a
+`GeometricIntegrator`, subtypes `AbstractGeometricIntegrator` and implements the functions that
+`integrate!` calls on an integrator, `problem` among them; `init(solution, integrator)` and
+`init(integrator)` then build its run.
 
 ```@docs
+AbstractGeometricIntegrator
 IntegratorRun
-init(::GeometricSolution, ::GeometricIntegrator, ::Int, ::Int)
+init(::GeometricSolution, ::AbstractGeometricIntegrator, ::Int, ::Int)
 step!(::IntegratorRun)
 solve!(::IntegratorRun)
 ```
