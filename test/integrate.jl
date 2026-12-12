@@ -537,6 +537,106 @@ function GeometricIntegratorsBase.integrate_step!(x, h, p, w::NoBracket)
     typeof(s)(fields...)
 end
 
+# a method whose integrator is a `Wrapped` implicit midpoint integrator, and the member view of
+# `Wrapped`, which counts its calls; the forwarding loop above takes only functions of one
+# argument, so this method of `memberintegrator` is the one that the ensemble calls
+struct WrappedMidpoint <: GeometricIntegratorsBase.ODEMethod end
+function GeometricIntegratorsBase.GeometricIntegrator(
+        problem::GeometricEquations.AbstractProblem,
+        ::WrappedMidpoint; kwargs...)
+    Wrapped(GeometricIntegrator(problem, ImplicitMidpoint(); kwargs...))
+end
+const MEMBER_VIEWS = Ref(0)
+function GeometricIntegratorsBase.memberintegrator(w::Wrapped, member)
+    MEMBER_VIEWS[] += 1
+    Wrapped(GeometricIntegratorsBase.memberintegrator(w.int, member))
+end
+
+@testset "The member view of an ensemble" begin
+    sq_v(v, t, q, params) = (v[1] = -params.k * q[1]^2; nothing)
+    # each member's states equal those of the member's own run at every step, in the same
+    # element type
+    function own_runs(sols, ens, m)
+        all(1:length(sols)) do i
+            own = integrate(GeometricEquations.problem(ens, i), m)
+            eltype(sols[i].q[end]) === eltype(own.q[end]) &&
+                all(n -> sols[i].q[n] == own.q[n], 0:ntime(own))
+        end
+    end
+
+    @testset "A method of a package is called once per member" begin
+        ens = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
+            parameters = [(k = 0.7,), (k = 3.0,)])
+        MEMBER_VIEWS[] = 0
+        sols = integrate(ens, WrappedMidpoint())
+        @test MEMBER_VIEWS[] == 2
+        @test length(sols) == 2
+        @test own_runs(sols, ens, ImplicitMidpoint())
+        # the members differ, so a view of the first member for each would fail the comparison
+        @test sols[1].q[end] != sols[2].q[end]
+    end
+
+    @testset "An ensemble of one member" begin
+        one = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],)]; parameters = [(k = 0.7,)])
+        MEMBER_VIEWS[] = 0
+        sols = integrate(one, WrappedMidpoint())
+        @test length(sols) == 1
+        @test MEMBER_VIEWS[] == 1
+        @test own_runs(sols, one, ImplicitMidpoint())
+    end
+
+    @testset "A refused ensemble calls no member view" begin
+        mixed = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = Float32[2.0],)];
+            parameters = [(k = 0.7,), (k = 0.7,)])
+        MEMBER_VIEWS[] = 0
+        e = thrown(() -> integrate(mixed, WrappedMidpoint()))
+        @test e isa ArgumentError
+        @test startswith(message(e),
+            "ArgumentError: the members of an ensemble share one integrator: ")
+        @test MEMBER_VIEWS[] == 0
+    end
+
+    @testset "The default view shares the fields of the integrator" begin
+        ens = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
+            parameters = [(k = 0.7,), (k = 3.0,)])
+        p₁ = GeometricEquations.problem(ens, 1)
+        p₂ = GeometricEquations.problem(ens, 2)
+        int = GeometricIntegrator(p₁, ImplicitMidpoint())
+        view = GeometricIntegratorsBase.memberintegrator(int, p₂)
+        @test view isa GeometricIntegrator
+        @test GeometricIntegratorsBase.problem(view) === p₂
+        @test GeometricIntegratorsBase.method(view) === GeometricIntegratorsBase.method(int)
+        @test GeometricIntegratorsBase.caches(view) === GeometricIntegratorsBase.caches(int)
+        @test GeometricIntegratorsBase.solver(view) === GeometricIntegratorsBase.solver(int)
+        @test GeometricIntegratorsBase.iguess(view) === GeometricIntegratorsBase.iguess(int)
+    end
+
+    @testset "A Float32 ensemble through the default view" begin
+        ens32 = ODEEnsemble(
+            sq_v, (0.0f0, 1.0f0), 0.1f0, [(q = Float32[1],), (q = Float32[2],)];
+            parameters = [(k = 0.7f0,), (k = 3.0f0,)])
+        sols = integrate(ens32, ImplicitMidpoint())
+        @test all(s -> all(n -> eltype(s.q[n]) === Float32, 0:ntime(s)), sols)
+        @test own_runs(sols, ens32, ImplicitMidpoint())
+    end
+
+    @testset "An integrator type without a method" begin
+        ens = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
+            parameters = [(k = 0.7,), (k = 3.0,)])
+        int = AnyValue(GeometricIntegrator(GeometricEquations.problem(ens, 1), ImplicitMidpoint()))
+        e = thrown(() -> GeometricIntegratorsBase.memberintegrator(int,
+            GeometricEquations.problem(ens, 2)))
+        @test e isa MethodError
+        @test e.f === GeometricIntegratorsBase.memberintegrator
+    end
+
+    @testset "The hook is public, documented and not exported" begin
+        @test Base.ispublic(GeometricIntegratorsBase, :memberintegrator)
+        @test !Base.isexported(GeometricIntegratorsBase, :memberintegrator)
+        @test Docs.hasdoc(GeometricIntegratorsBase, :memberintegrator)
+    end
+end
+
 @testset "A code that no step solve returns" begin
     @testset "on_failure = :$(on_failure)" for on_failure in (:warn, :error)
         prob = odeproblem()

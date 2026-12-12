@@ -44,8 +44,9 @@ import GeometricEquations: problem
 # that implements `integrate_step!` calls `solve_step!`, and a residual receives the view. A
 # method types its solver by parameters with an extra element through `step_parameters`. A method
 # whose solver depends on the element type of the problem or on an option adds a method to
-# `initsolver`.
-public withoutsolver, solve_step!, step_parameters, initsolver
+# `initsolver`. An integrator type whose member view of an ensemble differs from that of a
+# `GeometricIntegrator` adds a method to `memberintegrator`.
+public withoutsolver, solve_step!, step_parameters, initsolver, memberintegrator
 
 # The conformance test of a method, for its author, is public and not exported.
 public Conformance

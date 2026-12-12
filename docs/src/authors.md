@@ -99,12 +99,20 @@ takes the remaining steps and returns the solution. `integrate(problem, method)`
 `integrate_step!`, and `solver` where it has a solver. `init(solution, integrator)` and
 `init(integrator)` then build its run.
 
+`integrate(ensemble, method)` builds one integrator from the first member of the ensemble, and
+integrates each member with the view that `memberintegrator(int, member)` returns. The method for a
+`GeometricIntegrator` shares the method, the caches, the solver and the initial guess of the
+integrator, and carries the member's problem. An integrator type whose view must carry more, such
+as a sub-integrator, or that is no `GeometricIntegrator`, adds a method of `memberintegrator` for
+its type; without one, an ensemble raises a `MethodError` of `memberintegrator`.
+
 ```@docs
 AbstractGeometricIntegrator
 IntegratorRun
 init(::GeometricSolution, ::AbstractGeometricIntegrator, ::Int, ::Int)
 step!(::IntegratorRun)
 solve!(::IntegratorRun)
+memberintegrator
 ```
 
 ## The conformance test
