@@ -241,7 +241,7 @@ function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
 end
 
 """
-    memberintegrator(int, member::AbstractProblem)
+    memberintegrator(int, member)
 
 The integrator of one member of an ensemble: the view of `int`, the integrator that
 `integrate(ensemble, method)` builds from the first member, that integrates the problem `member`.
@@ -252,10 +252,12 @@ The method for a `GeometricIntegrator` returns a `GeometricIntegrator` with the 
 and the method, the caches, the solver and the initial guess of `int`, shared and not copied.
 A package whose integrator type is no `GeometricIntegrator`, such as an integrator that wraps a
 sub-integrator, adds a method for its type:
-`GeometricIntegratorsBase.memberintegrator(int::MyIntegrator, member) = …`. An integrator type
+`GeometricIntegratorsBase.memberintegrator(int::MyIntegrator, member) = …`. A method whose
+member view differs from the default adds a method for `GeometricIntegrator{<:MyMethod}`; the
+default leaves `member` untyped, so that method is the more specific one. An integrator type
 without a method raises a `MethodError` of `memberintegrator`.
 """
-function memberintegrator(int::GeometricIntegrator, member::AbstractProblem)
+function memberintegrator(int::GeometricIntegrator, member)
     GeometricIntegrator(member, method(int), caches(int), solver(int), iguess(int))
 end
 

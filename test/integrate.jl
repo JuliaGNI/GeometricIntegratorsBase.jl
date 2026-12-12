@@ -552,6 +552,22 @@ function GeometricIntegratorsBase.memberintegrator(w::Wrapped, member)
     Wrapped(GeometricIntegratorsBase.memberintegrator(w.int, member))
 end
 
+# a method without a solver whose step leaves the state unchanged, and its member view, a method
+# on `GeometricIntegrator{<:KeepState}` with an untyped `member` as a package can add one, which
+# counts its calls
+struct KeepState <: GeometricIntegratorsBase.ODEMethod end
+function GeometricIntegratorsBase.integrate_step!(
+        sol, history, params, ::GeometricIntegrator{<:KeepState})
+    nothing
+end
+const KEEPSTATE_VIEWS = Ref(0)
+function GeometricIntegratorsBase.memberintegrator(int::GeometricIntegrator{<:KeepState}, member)
+    KEEPSTATE_VIEWS[] += 1
+    GeometricIntegrator(member, GeometricIntegratorsBase.method(int),
+        GeometricIntegratorsBase.caches(int), GeometricIntegratorsBase.solver(int),
+        GeometricIntegratorsBase.iguess(int))
+end
+
 @testset "The member view of an ensemble" begin
     sq_v(v, t, q, params) = (v[1] = -params.k * q[1]^2; nothing)
     # each member's states equal those of the member's own run at every step, in the same
@@ -618,6 +634,29 @@ end
         sols = integrate(ens32, ImplicitMidpoint())
         @test all(s -> all(n -> eltype(s.q[n]) === Float32, 0:ntime(s)), sols)
         @test own_runs(sols, ens32, ImplicitMidpoint())
+    end
+
+    @testset "A method on a GeometricIntegrator of one method" begin
+        ens = ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
+            parameters = [(k = 0.7,), (k = 3.0,)])
+        p₁ = GeometricEquations.problem(ens, 1)
+        p₂ = GeometricEquations.problem(ens, 2)
+        int = GeometricIntegrator(p₁, KeepState())
+        ours = which(GeometricIntegratorsBase.memberintegrator, Tuple{
+            typeof(int), typeof(p₂)})
+        default = which(GeometricIntegratorsBase.memberintegrator,
+            Tuple{GeometricIntegrator, GeometricEquations.AbstractProblem})
+        @test ours !== default
+        @test !Base.isambiguous(ours, default)
+        KEEPSTATE_VIEWS[] = 0
+        sols = integrate(ens, KeepState())
+        @test KEEPSTATE_VIEWS[] == 2
+        # the step keeps the state, so each member ends at its own initial state
+        @test sols[1].q[end] == [1.0]
+        @test sols[2].q[end] == [2.0]
+        # the default still serves every other method
+        @test GeometricIntegratorsBase.memberintegrator(
+            GeometricIntegrator(p₁, ImplicitMidpoint()), p₂) isa GeometricIntegrator
     end
 
     @testset "An integrator type without a method" begin

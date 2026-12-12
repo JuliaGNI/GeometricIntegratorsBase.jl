@@ -9,19 +9,6 @@ so that a compat-only bump can be told apart from an interface change.
 
 ## [Unreleased]
 
-### Breaking Changes
-
-* `integrate(ensemble, method)` integrates an ensemble of an integrator type that is no
-  `GeometricIntegrator` only with a method of `memberintegrator` for that type (New Features). In
-  0.8.1 it rebuilt each member's integrator as `GeometricIntegrator(member, method(int),
-  caches(int), solver(int), iguess(int))`, so an integrator of another type, such as a wrapper
-  `<: AbstractGeometricIntegrator` that the `GeometricIntegrator(problem, method)` constructor of a
-  method returns and that forwards these accessors, integrated an ensemble, but each member ran as
-  a plain `GeometricIntegrator` without the extra fields of the wrapper. Such a type now raises a
-  `MethodError` of `memberintegrator` until its package adds a method. The 0.8.1 entry on
-  `AbstractGeometricIntegrator` holds for `init` and `integrate!` of one integrator, which need no
-  methods of their own; an ensemble of such an integrator needs the `memberintegrator` method.
-
 ### New Features
 
 * The public, unexported hook `memberintegrator(int, member)` builds the integrator of one member
@@ -32,6 +19,13 @@ so that a compat-only bump can be told apart from an interface change.
   integrator type is no `GeometricIntegrator`, such as an integrator that wraps a sub-integrator,
   adds a method for its type, so that its ensemble keeps the extra fields; an integrator type
   without a method raises a `MethodError` of `memberintegrator`.
+
+### Changed
+
+* `integrate(ensemble, method)` of an integrator type that is not a `GeometricIntegrator` raises a
+  `MethodError` of `memberintegrator` until that type defines a `memberintegrator` method (New
+  Features). In 0.8.1 such an ensemble ran, but silently dropped the fields of the wrapper, as each
+  member ran as a plain `GeometricIntegrator`.
 
 
 ## 0.8.1
