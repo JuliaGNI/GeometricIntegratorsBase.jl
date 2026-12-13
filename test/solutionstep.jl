@@ -954,3 +954,8 @@ shift_and_wrap!(solstep) = (solstep.q[1] += 3π; enforce_periodicity!(solstep))
         @test solstep.q[1] ≈ 0.5 + 6π - 3 * 2π atol = 8 * eps(4π)
     end
 end
+
+@testset "solutionstep is public and not exported" begin
+    @test Base.ispublic(GeometricIntegratorsBase, :solutionstep)
+    @test !Base.isexported(GeometricIntegratorsBase, :solutionstep)
+end

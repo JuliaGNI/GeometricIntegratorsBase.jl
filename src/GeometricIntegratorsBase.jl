@@ -54,6 +54,10 @@ public Conformance
 # The iteration interface is public and not exported, as in CommonSolve.
 public init, step!, solve!, IntegratorRun
 
+# The solution step of an integrator is public and not exported: a package that runs the step
+# loop itself builds it with `solutionstep`.
+public solutionstep
+
 # The problem unions of GeometricEquations also cover the constrained variants, that is
 # `AbstractProblemODE` includes `DAEProblem`, `AbstractProblemPODE` includes `PDAEProblem` and
 # `HDAEProblem`, and `AbstractProblemIODE` includes `IDAEProblem` and `LDAEProblem`. An
