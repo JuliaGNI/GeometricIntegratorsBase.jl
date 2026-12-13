@@ -7,6 +7,27 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### New Features
+
+* The public, unexported hook `memberintegrator(int, member)` builds the integrator of one member
+  of an ensemble from the integrator `int` that `integrate(ensemble, method)` builds from the
+  first member. The ensemble calls it once per member, after it checks the members. Its method
+  for a `GeometricIntegrator` is the view that the ensemble built before: the member's problem with
+  the method, the caches, the solver and the initial guess of `int`, shared. A package whose
+  integrator type is no `GeometricIntegrator`, such as an integrator that wraps a sub-integrator,
+  adds a method for its type, so that its ensemble keeps the extra fields; an integrator type
+  without a method raises a `MethodError` of `memberintegrator`.
+
+### Changed
+
+* `integrate(ensemble, method)` of an integrator type that is not a `GeometricIntegrator` raises a
+  `MethodError` of `memberintegrator` until that type defines a `memberintegrator` method (New
+  Features). In 0.8.1 such an ensemble ran, but silently dropped the fields of the wrapper, as each
+  member ran as a plain `GeometricIntegrator`.
+
+
 ## 0.8.1
 
 ### New Features

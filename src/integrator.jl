@@ -6,7 +6,8 @@ The supertype of `GeometricIntegrator` and of the integrator types of other pack
 step a solution through `integrate!`, such as an integrator that wraps a `GeometricIntegrator`.
 `init` takes any subtype of it that implements the functions that `init` and `integrate!` call
 on an integrator: `problem`, `method`, `cache`, `initial_guess!` and `integrate_step!`, and
-`solver` where it has a solver.
+`solver` where it has a solver. `integrate(ensemble, method)` takes a subtype that is no
+`GeometricIntegrator` only with a method of [`memberintegrator`](@ref) for it.
 """
 abstract type AbstractGeometricIntegrator <: AbstractIntegrator end
 
@@ -198,9 +199,10 @@ of the solution. `integrate(integrator)` builds a solution of the integrator's p
 passes all its keywords to `integrate!`.
 
 An ensemble builds one integrator, from its first member and the keywords `kwargs`, and
-integrates each member into its own solution with a view of that integrator: the view shares
-the caches and the solver, and carries the member's problem, so the step's parameters, the
-initial guess, the extrapolations and the vector fields are the member's. Each solution holds
+integrates each member into its own solution with the view of that integrator that
+[`memberintegrator`](@ref) returns: the view of a `GeometricIntegrator` shares the caches and the
+solver, and carries the member's problem, so the step's parameters, the initial guess, the
+extrapolations and the vector fields are the member's. Each solution holds
 its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as `integrate!` does:
 a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the next member runs,
 and the warnings back off per member; with `:error`, the first failure throws.
@@ -232,12 +234,31 @@ function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
     int = GeometricIntegrator(first(members), integratormethod; kwargs...)
 
     for (member, solution) in zip(members, solutions)
-        memberint = GeometricIntegrator(
-            member, method(int), caches(int), solver(int), iguess(int))
-        solve!(init(solution, memberint; on_failure))
+        solve!(init(solution, memberintegrator(int, member); on_failure))
     end
 
     return solutions
+end
+
+"""
+    memberintegrator(int, member)
+
+The integrator of one member of an ensemble: the view of `int`, the integrator that
+`integrate(ensemble, method)` builds from the first member, that integrates the problem `member`.
+The ensemble calls it once per member, in the order of the members, after it checks the members,
+and integrates the member with the integrator that it returns.
+
+The method for a `GeometricIntegrator` returns a `GeometricIntegrator` with the problem `member`
+and the method, the caches, the solver and the initial guess of `int`, shared and not copied.
+A package whose integrator type is no `GeometricIntegrator`, such as an integrator that wraps a
+sub-integrator, adds a method for its type:
+`GeometricIntegratorsBase.memberintegrator(int::MyIntegrator, member) = …`. A method whose
+member view differs from the default adds a method for `GeometricIntegrator{<:MyMethod}`; the
+default leaves `member` untyped, so that method is the more specific one. An integrator type
+without a method raises a `MethodError` of `memberintegrator`.
+"""
+function memberintegrator(int::GeometricIntegrator, member)
+    GeometricIntegrator(member, method(int), caches(int), solver(int), iguess(int))
 end
 
 # The members of an ensemble share one integrator, and so its caches and the type of its solver:
