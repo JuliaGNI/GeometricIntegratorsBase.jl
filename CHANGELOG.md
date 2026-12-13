@@ -19,6 +19,9 @@ so that a compat-only bump can be told apart from an interface change.
   integrator type is no `GeometricIntegrator`, such as an integrator that wraps a sub-integrator,
   adds a method for its type, so that its ensemble keeps the extra fields; an integrator type
   without a method raises a `MethodError` of `memberintegrator`.
+* `solutionstep(int, sol; kwargs...)`, which builds the `SolutionStep` of the integrator `int`
+  from the solution `sol`, is declared `public`, not exported. A package that runs the step loop
+  itself calls it as `GeometricIntegratorsBase.solutionstep` as part of the public API.
 
 ### Changed
 
