@@ -106,6 +106,17 @@ integrator, and carries the member's problem. An integrator type that is no `Geo
 such as an integrator that wraps a sub-integrator, adds a method of `memberintegrator` for its type;
 without one, an ensemble raises a `MethodError` of `memberintegrator`.
 
+A run of an `AbstractGeometricIntegrator` whose first step is 1 calls `reset!(int)` once, after
+it checks its arguments and before its first step; a run whose first step is after 1 continues
+the solution and calls no `reset!`. The method for a `GeometricIntegrator` calls `reset!(cache)`
+on each of its caches, so a cache that carries a state from one step to the next, such as a
+value of the previous step, adds a method of `reset!` for its type that clears that state, and
+each run from the first step, each member of an ensemble included, then starts from the same
+state. An integrator type that holds another integrator, or a cache outside its `caches`, adds a
+method of `reset!` that resets them; the method for any other `AbstractGeometricIntegrator` does
+nothing. A run of an `AbstractIntegrator` that is no `AbstractGeometricIntegrator` calls no
+`reset!`.
+
 ```@docs
 AbstractGeometricIntegrator
 IntegratorRun
@@ -113,6 +124,7 @@ init(::GeometricSolution, ::AbstractGeometricIntegrator, ::Int, ::Int)
 step!(::IntegratorRun)
 solve!(::IntegratorRun)
 memberintegrator
+reset!(::GeometricIntegrator)
 ```
 
 ## The conformance test

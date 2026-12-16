@@ -1220,3 +1220,225 @@ end
         @test same(sol, integrate(odeproblem(), ExplicitEuler()))
     end
 end
+
+# an explicit midpoint method whose cache carries a state from one step to the next: each step
+# adds `carry` to its update and then sets `carry` to a quarter of the update, so a run that
+# starts from a stale `carry` gives other states; `reset!` of its cache sets `carry` to zero and
+# counts its calls, per cache and in `CARRY_RESETS` over all caches
+struct CarryMidpoint <: GeometricIntegratorsBase.ODEMethod end
+struct CarryCache{DT} <: GeometricIntegratorsBase.ODEIntegratorCache{DT}
+    v::Vector{DT}
+    carry::Vector{DT}
+    resets::Base.RefValue{Int}
+
+    function CarryCache{DT}(ics) where {DT}
+        new(zeros(DT, axes(ics.q)), zeros(DT, axes(ics.q)), Ref(0))
+    end
+end
+function GeometricIntegratorsBase.Cache{ST}(
+        problem::GeometricEquations.ODEProblem, ::CarryMidpoint; kwargs...) where {ST}
+    CarryCache{ST}(GeometricEquations.initial_conditions(problem))
+end
+function GeometricIntegratorsBase.CacheType(
+        ST, ::GeometricEquations.ODEProblem, ::CarryMidpoint)
+    CarryCache{ST}
+end
+const CARRY_RESETS = Ref(0)
+function GeometricIntegratorsBase.reset!(c::CarryCache)
+    c.carry .= 0
+    c.resets[] += 1
+    CARRY_RESETS[] += 1
+    nothing
+end
+function GeometricIntegratorsBase.integrate_step!(
+        sol, history, params, int::GeometricIntegrator{<:CarryMidpoint})
+    c = GeometricIntegratorsBase.cache(int)
+    h = GeometricIntegratorsBase.timestep(int)
+    v = GeometricIntegratorsBase.equations(int).v
+    # on entry, sol.t holds tₙ₊₁ while sol.q still holds qₙ
+    t̄ = sol.t - h
+    v(c.v, t̄, sol.q, params)
+    q̄ = sol.q .+ (h / 2) .* c.v
+    v(c.v, t̄ + h / 2, q̄, params)
+    Δ = h .* c.v .+ c.carry
+    sol.q .+= Δ
+    c.carry .= Δ ./ 4
+    nothing
+end
+
+# a non-linear, time-dependent vector field with factors other than 1
+function carry_v(v, t, q, params)
+    v[1] = -params.k * q[1]^2 + cos(2t) * q[2]
+    v[2] = params.k * q[1] - 0.3 * t * q[2]
+    nothing
+end
+carryproblem() = ODEProblem(carry_v, (0.0, 1.0), 0.1, [1.0, 0.5]; parameters = (k = 0.7,))
+# the tests bind its value to a name before `@test`, so that a failure prints `false` and not
+# the two solutions
+function sameapprox(a, b)
+    ntime(a) == ntime(b) &&
+        all(n -> isapprox(a.q[n], b.q[n]; rtol = 8 * eps()), 0:ntime(a))
+end
+
+# an integrator of this package's protocol with no method of `reset!` of its own
+struct BareGeometric <: AbstractGeometricIntegrator end
+
+# a wrapper integrator that is no `AbstractGeometricIntegrator`: it forwards every function that
+# the wrappers above forward except `reset!`, so it has no method of `reset!`
+struct Bare{I <: GeometricIntegrator} <: GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+end
+for f in Forwarded
+    f === reset! && continue
+    @eval (::typeof($f))(b::Bare) = $f(b.int)
+end
+function GeometricIntegratorsBase.initial_guess!(x, h, p, b::Bare)
+    GeometricIntegratorsBase.initial_guess!(x, h, p, b.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, b::Bare)
+    GeometricIntegratorsBase.integrate_step!(x, h, p, b.int)
+end
+
+@testset "A run from the first step resets the caches" begin
+    @testset "A second run on one integrator equals the first" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        CARRY_RESETS[] = 0
+        sol₁ = integrate(int)
+        sol₂ = integrate(int)
+        @test CARRY_RESETS[] == 2
+        equal = sameapprox(sol₁, sol₂)
+        @test equal
+        # a run leaves a carry in the cache, which the next run starts from without the reset
+        @test !iszero(GeometricIntegratorsBase.cache(int).carry)
+    end
+
+    @testset "A run from step 1 clears a carry set by hand" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        sol₁ = integrate(int)
+        GeometricIntegratorsBase.cache(int).carry .= 0.1
+        sol₂ = GeometricSolution(carryproblem())
+        integrate!(sol₂, int, 1, ntime(sol₂))
+        equal = sameapprox(sol₁, sol₂)
+        @test equal
+    end
+
+    @testset "A continued run resets nothing" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        sol = GeometricSolution(carryproblem())
+        CARRY_RESETS[] = 0
+        integrate!(sol, int, 1, 5)
+        integrate!(sol, int, 6, ntime(sol))
+        @test CARRY_RESETS[] == 1
+        sol₂ = GeometricSolution(carryproblem())
+        integrate!(sol₂, int, 1, ntime(sol₂))
+        @test CARRY_RESETS[] == 2
+        equal = sameapprox(sol, sol₂)
+        @test equal
+    end
+
+    @testset "init and integrate(problem, method) are runs from step 1" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        CARRY_RESETS[] = 0
+        run = init(int)
+        @test CARRY_RESETS[] == 1
+        @test run.n == 0
+        integrate(carryproblem(), CarryMidpoint())
+        @test CARRY_RESETS[] == 2
+    end
+
+    @testset "A refused run resets nothing" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        sol = GeometricSolution(carryproblem())
+        CARRY_RESETS[] = 0
+        for refused in (() -> integrate!(sol, int, 1, ntime(sol) + 1),
+            () -> integrate!(sol, int; on_failure = :stop),
+            () -> integrate!(sol, int; record = sentinels(10)))
+            @test thrown(refused) isa ArgumentError
+            @test CARRY_RESETS[] == 0
+        end
+    end
+
+    @testset "An ensemble resets the shared caches for each member" begin
+        ens = ODEEnsemble(carry_v, (0.0, 1.0), 0.1, [(q = [1.0, 0.5],), (q = [1.0, 0.5],)];
+            parameters = [(k = 0.7,), (k = 0.7,)])
+        CARRY_RESETS[] = 0
+        sols = integrate(ens, CarryMidpoint())
+        @test CARRY_RESETS[] == 2
+        @test length(sols) == 2
+        for i in 1:2
+            own = integrate(GeometricIntegrator(
+                GeometricEquations.problem(ens, i), CarryMidpoint()))
+            equal = sameapprox(sols[i], own)
+            @test equal
+        end
+    end
+
+    @testset "Every cache of the dictionary is reset" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        c64 = GeometricIntegratorsBase.cache(int)
+        c32 = GeometricIntegratorsBase.caches(int)[Float32]
+        @test c32 isa CarryCache{Float32}
+        c64.carry .= 1
+        c32.carry .= 1
+        CARRY_RESETS[] = 0
+        @test reset!(GeometricIntegratorsBase.caches(int)) === nothing
+        @test c64.resets[] == 1
+        @test c32.resets[] == 1
+        @test CARRY_RESETS[] == 2
+        @test iszero(c64.carry) && iszero(c32.carry)
+        # a dictionary with no cache of another type resets the working cache alone
+        int₂ = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        @test reset!(int₂) === nothing
+        @test GeometricIntegratorsBase.cache(int₂).resets[] == 1
+    end
+
+    @testset "A run of an AbstractGeometricIntegrator that is no GeometricIntegrator resets" begin
+        # `Wrapped` reaches the reset of its inner integrator through the forwarding loop
+        w = Wrapped(GeometricIntegrator(carryproblem(), CarryMidpoint()))
+        @test !(w isa GeometricIntegrator)
+        CARRY_RESETS[] = 0
+        sol₁ = integrate(w)
+        sol₂ = integrate(w)
+        @test CARRY_RESETS[] == 2
+        equal = sameapprox(sol₁, sol₂)
+        @test equal
+    end
+
+    @testset "An integrator type without a method" begin
+        # an integrator of this package's protocol takes the no-op
+        @test !(BareGeometric() isa GeometricIntegrator)
+        @test !(BareGeometric() isa Union{Wrappers, NoMethod})
+        @test which(reset!, Tuple{BareGeometric}).sig ==
+              Tuple{typeof(reset!), AbstractGeometricIntegrator}
+        @test reset!(BareGeometric()) === nothing
+
+        # any other integrator type has no method, and a run of it calls none: the run keeps the
+        # carry that the cache of the wrapped integrator holds
+        inner = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        bare = Bare(inner)
+        @test !(bare isa AbstractGeometricIntegrator)
+        @test !(bare isa Union{Wrappers, NoMethod})
+        @test !applicable(reset!, bare)
+        sol₁ = integrate(inner)
+        CARRY_RESETS[] = 0
+        sol₂ = GeometricSolution(carryproblem())
+        e = thrown(() -> integrate!(sol₂, bare))
+        @test e === nothing
+        @test CARRY_RESETS[] == 0
+        @test sol₂.retcode === RC.Success
+        equal = sameapprox(sol₁, sol₂)
+        @test !equal
+    end
+
+    @testset "A cache without a method" begin
+        int = GeometricIntegrator(carryproblem(), ExplicitEuler())
+        @test reset!(int) === nothing
+    end
+
+    @testset "The integrator method is documented" begin
+        d = string(Docs.doc(Docs.Binding(GeometricIntegratorsBase, :reset!),
+            Tuple{GeometricIntegrator}))
+        @test occursin("reset!(int::GeometricIntegrator)", d)
+        @test occursin("first step", d)
+    end
+end
