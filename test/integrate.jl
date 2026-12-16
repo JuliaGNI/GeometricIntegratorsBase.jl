@@ -1280,6 +1280,25 @@ function sameapprox(a, b)
         all(n -> isapprox(a.q[n], b.q[n]; rtol = 8 * eps()), 0:ntime(a))
 end
 
+# an integrator of this package's protocol with no method of `reset!` of its own
+struct BareGeometric <: AbstractGeometricIntegrator end
+
+# a wrapper integrator that is no `AbstractGeometricIntegrator`: it forwards every function that
+# the wrappers above forward except `reset!`, so it has no method of `reset!`
+struct Bare{I <: GeometricIntegrator} <: GeometricIntegratorsBase.AbstractIntegrator
+    int::I
+end
+for f in Forwarded
+    f === reset! && continue
+    @eval (::typeof($f))(b::Bare) = $f(b.int)
+end
+function GeometricIntegratorsBase.initial_guess!(x, h, p, b::Bare)
+    GeometricIntegratorsBase.initial_guess!(x, h, p, b.int)
+end
+function GeometricIntegratorsBase.integrate_step!(x, h, p, b::Bare)
+    GeometricIntegratorsBase.integrate_step!(x, h, p, b.int)
+end
+
 @testset "A run from the first step resets the caches" begin
     @testset "A second run on one integrator equals the first" begin
         int = GeometricIntegrator(carryproblem(), CarryMidpoint())
@@ -1373,10 +1392,42 @@ end
         @test GeometricIntegratorsBase.cache(int₂).resets[] == 1
     end
 
+    @testset "A run of an AbstractGeometricIntegrator that is no GeometricIntegrator resets" begin
+        # `Wrapped` reaches the reset of its inner integrator through the forwarding loop
+        w = Wrapped(GeometricIntegrator(carryproblem(), CarryMidpoint()))
+        @test !(w isa GeometricIntegrator)
+        CARRY_RESETS[] = 0
+        sol₁ = integrate(w)
+        sol₂ = integrate(w)
+        @test CARRY_RESETS[] == 2
+        equal = sameapprox(sol₁, sol₂)
+        @test equal
+    end
+
     @testset "An integrator type without a method" begin
-        @test !(NoSolverMethod() isa GeometricIntegrator)
-        @test !(NoSolverMethod() isa Union{Wrappers, NoMethod})
-        @test reset!(NoSolverMethod()) === nothing
+        # an integrator of this package's protocol takes the no-op
+        @test !(BareGeometric() isa GeometricIntegrator)
+        @test !(BareGeometric() isa Union{Wrappers, NoMethod})
+        @test which(reset!, Tuple{BareGeometric}).sig ==
+              Tuple{typeof(reset!), AbstractGeometricIntegrator}
+        @test reset!(BareGeometric()) === nothing
+
+        # any other integrator type has no method, and a run of it calls none: the run keeps the
+        # carry that the cache of the wrapped integrator holds
+        inner = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        bare = Bare(inner)
+        @test !(bare isa AbstractGeometricIntegrator)
+        @test !(bare isa Union{Wrappers, NoMethod})
+        @test !applicable(reset!, bare)
+        sol₁ = integrate(inner)
+        CARRY_RESETS[] = 0
+        sol₂ = GeometricSolution(carryproblem())
+        e = thrown(() -> integrate!(sol₂, bare))
+        @test e === nothing
+        @test CARRY_RESETS[] == 0
+        @test sol₂.retcode === RC.Success
+        equal = sameapprox(sol₁, sol₂)
+        @test !equal
     end
 
     @testset "A cache without a method" begin

@@ -127,7 +127,7 @@ solver(int::GeometricIntegrator) = int.solver
 iguess(int::GeometricIntegrator) = int.iguess
 initialguess(int::GeometricIntegrator) = int.iguess
 
-reset!(::AbstractIntegrator) = nothing
+reset!(::AbstractGeometricIntegrator) = nothing
 
 """
     reset!(int::GeometricIntegrator)
@@ -139,9 +139,11 @@ with `n₁ == 1`, calls `reset!(int)` once before its first step, so that a cach
 the same state; a run whose first step is after 1 continues the solution and calls no `reset!`.
 Each member of an ensemble is a run from the first step on the caches that the members share.
 
-The method of `reset!` for any other `AbstractIntegrator` does nothing. An integrator type that
-holds another integrator, or a cache outside its `caches`, adds a method that resets them. A
-cache type without a method of `reset!` takes the method for `Cache`, which does nothing.
+The method of `reset!` for any other [`AbstractGeometricIntegrator`](@ref) does nothing. An
+integrator type that holds another integrator, or a cache outside its `caches`, adds a method
+that resets them. A cache type without a method of `reset!` takes the method for `Cache`, which
+does nothing. A run of an `AbstractIntegrator` that is no `AbstractGeometricIntegrator` calls no
+`reset!`.
 """
 reset!(int::GeometricIntegrator) = reset!(caches(int))
 
