@@ -7,6 +7,24 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### New Features
+
+* A run whose first step is 1 starts from reset caches: `IntegratorRun`, and so `init`,
+  `integrate!(sol, int)`, `integrate(int)`, `integrate(problem, method)` and each member of
+  `integrate(ensemble, method)`, calls `reset!(int)` once after it checks its arguments and
+  before its first step. A run whose first step is after 1, such as `integrate!(sol, int, 6, n)`,
+  continues the solution and calls no `reset!`. `reset!(int::GeometricIntegrator)` calls
+  `reset!` on the cache of the working type and on the cache of every other data type of its
+  `CacheDict`, and `reset!` of any other `AbstractIntegrator` does nothing. A cache that carries a
+  state from one step to the next adds a method of `reset!` for its type, so that a second run on
+  one integrator, and each member of an ensemble on the shared caches, starts from the same
+  state as the first run. An integrator type that holds another integrator adds a method that
+  resets it. Each one-argument method of `reset!` for a cache now runs at the start of such a
+  run.
+
+
 ## 0.8.2
 
 ### New Features

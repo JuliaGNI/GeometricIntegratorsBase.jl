@@ -206,7 +206,9 @@ a callback costs nothing per step.
     IntegratorRun(solution, integrator, n₁, n₂; on_failure = :warn, record = nothing,
         callback = nothing, kwargs...)
 
-builds a run as `init` does, for any `AbstractIntegrator`.
+builds a run as `init` does, for any `AbstractIntegrator`. A run with `n₁ == 1` calls
+`reset!(integrator)` once, after it checks its arguments and before it builds the solution
+step; a run with `n₁ > 1` continues the solution and calls no `reset!`.
 """
 mutable struct IntegratorRun{
     SolT <: GeometricSolution, IntT <: AbstractIntegrator, StepT, RecT,
@@ -238,6 +240,10 @@ function IntegratorRun(sol::GeometricSolution, int::AbstractIntegrator, n₁::In
 
     check_on_failure(on_failure)
     check_record(record, sol, int, n₁, n₂)
+
+    # a run from the first step starts from reset caches; a later first step continues the
+    # solution and keeps the state that the caches carry from the step before
+    n₁ == 1 && reset!(int)
 
     # an exception out of a step leaves these, not the fields of an earlier run
     R = statstype(sol)

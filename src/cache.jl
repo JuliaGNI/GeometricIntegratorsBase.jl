@@ -71,5 +71,14 @@ function updateall!(c::CacheDict, data)
     end
 end
 
+# resets the cache of the working type and the cache of every other data type
+function reset!(c::CacheDict)
+    reset!(c.cache)
+    for (_, cache) in c.caches
+        reset!(cache)
+    end
+    nothing
+end
+
 cache(c::CacheDict) = c.cache
 nlsolution(c::CacheDict) = nlsolution(cache(c))

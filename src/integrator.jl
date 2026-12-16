@@ -127,6 +127,24 @@ solver(int::GeometricIntegrator) = int.solver
 iguess(int::GeometricIntegrator) = int.iguess
 initialguess(int::GeometricIntegrator) = int.iguess
 
+reset!(::AbstractIntegrator) = nothing
+
+"""
+    reset!(int::GeometricIntegrator)
+
+Reset every cache of `int`: the cache of the working type and the cache of every other data
+type, through `reset!(cache)` on each. A run whose first step is 1, an [`IntegratorRun`](@ref)
+with `n₁ == 1`, calls `reset!(int)` once before its first step, so that a cache method of
+`reset!` that clears the state a step carries to the next step makes each such run start from
+the same state; a run whose first step is after 1 continues the solution and calls no `reset!`.
+Each member of an ensemble is a run from the first step on the caches that the members share.
+
+The method of `reset!` for any other `AbstractIntegrator` does nothing. An integrator type that
+holds another integrator, or a cache outside its `caches`, adds a method that resets them. A
+cache type without a method of `reset!` takes the method for `Cache`, which does nothing.
+"""
+reset!(int::GeometricIntegrator) = reset!(caches(int))
+
 cache(int::GeometricIntegrator, DT) = caches(int)[DT]
 cache(int::GeometricIntegrator) = cache(int, datatype(problem(int)))
 hasnullvector(int::GeometricIntegrator) = hasnullvector(method(int))
