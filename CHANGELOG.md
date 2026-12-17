@@ -26,6 +26,23 @@ so that a compat-only bump can be told apart from an interface change.
   integrator type that holds another integrator adds a method that resets it. Each one-argument
   method of `reset!` for a cache now runs at the start of such a run.
 
+### Fixes
+
+* `MidpointExtrapolation` extrapolates correctly from an initial time away from `t = 0`. The
+  state-level `extrapolate!(newsol, oldsol, problem, extrap)`, which `initialize!` calls, and
+  `solutionstep!` for a PODE split an extrapolation into steps of at most `extrap.Δt` (default 1).
+  Their loop compared the absolute times `t + Δt` and `newsol.t` in place of the distances from
+  the start, so an extrapolation by a short step from `t₀ = 1.05` back to `1.045` took unit steps
+  through `0.05` and `-0.95`. For the harmonic oscillator, the error of that step was `7·10⁻⁹`
+  with the default `s = 5` and `0.25` with `s = 0`, and from `t₀ = 10` it was `2·10⁴` and `60`;
+  a forward step from a negative `t₀` failed the same way. The loop now
+  compares `|t + Δt - t₀|` with `|newsol.t - t₀|`. `integrate` calls `initialize!` only at the
+  initial time of the problem, so a problem that starts at `t = 0` was not affected. The new
+  `test/extrapolation/midpoint.jl` extrapolates the harmonic oscillator from `t₀ = 1.05`, `10` and
+  `-1.05` by `h = 0.005`, through `initialize!` for an ODE and a PODE and through `solutionstep!`
+  for a PODE forward and backward, and checks the error against a bound derived from the order
+  and the rounding of the method, for `s = 0` and `s = 5`.
+
 
 ## 0.8.2
 
