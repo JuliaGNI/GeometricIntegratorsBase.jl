@@ -1358,6 +1358,21 @@ end
         end
     end
 
+    @testset "A refused run keeps the caches" begin
+        int = GeometricIntegrator(carryproblem(), CarryMidpoint())
+        sol = GeometricSolution(carryproblem())
+        integrate!(sol, int, 1, 5)
+        CARRY_RESETS[] = 0
+        # `solutionstep` passes the keyword to `SolutionStep`, which rejects it
+        @test thrown(() -> integrate!(sol, int; no_such_keyword = 1)) isa MethodError
+        @test CARRY_RESETS[] == 0
+        integrate!(sol, int, 6, ntime(sol))
+        sol₂ = GeometricSolution(carryproblem())
+        integrate!(sol₂, int, 1, ntime(sol₂))
+        equal = sameapprox(sol, sol₂)
+        @test equal
+    end
+
     @testset "An ensemble resets the shared caches for each member" begin
         ens = ODEEnsemble(carry_v, (0.0, 1.0), 0.1, [(q = [1.0, 0.5],), (q = [1.0, 0.5],)];
             parameters = [(k = 0.7,), (k = 0.7,)])

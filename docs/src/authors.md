@@ -107,7 +107,8 @@ such as an integrator that wraps a sub-integrator, adds a method of `memberinteg
 without one, an ensemble raises a `MethodError` of `memberintegrator`.
 
 A run of an `AbstractGeometricIntegrator` whose first step is 1 calls `reset!(int)` once, after
-it checks its arguments and before its first step; a run whose first step is after 1 continues
+it checks its arguments and builds the solution step, before its first step, so that a run that
+throws on an argument or a keyword resets no cache; a run whose first step is after 1 continues
 the solution and calls no `reset!`. The method for a `GeometricIntegrator` calls `reset!(cache)`
 on each of its caches, so a cache that carries a state from one step to the next, such as a
 value of the previous step, adds a method of `reset!` for its type that clears that state, and

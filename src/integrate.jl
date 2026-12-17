@@ -208,8 +208,9 @@ a callback costs nothing per step.
 
 builds a run as `init` does, for any `AbstractIntegrator`. A run with `n₁ == 1` of an
 [`AbstractGeometricIntegrator`](@ref) calls `reset!(integrator)` once, after it checks its
-arguments and before it builds the solution step; a run with `n₁ > 1` continues the solution
-and calls no `reset!`, and neither does a run of any other `AbstractIntegrator`.
+arguments and builds the solution step, so that a run that throws on an argument or a keyword
+resets no cache; a run with `n₁ > 1` continues the solution and calls no `reset!`, and neither
+does a run of any other `AbstractIntegrator`.
 """
 mutable struct IntegratorRun{
     SolT <: GeometricSolution, IntT <: AbstractIntegrator, StepT, RecT,
@@ -242,12 +243,6 @@ function IntegratorRun(sol::GeometricSolution, int::AbstractIntegrator, n₁::In
     check_on_failure(on_failure)
     check_record(record, sol, int, n₁, n₂)
 
-    # a run from the first step starts from reset caches; a later first step continues the
-    # solution and keeps the state that the caches carry from the step before; `reset!` has
-    # methods for the integrators of this package's protocol only, so any other integrator type
-    # runs without a reset
-    n₁ == 1 && int isa AbstractGeometricIntegrator && reset!(int)
-
     # an exception out of a step leaves these, not the fields of an earlier run
     R = statstype(sol)
     sol.retcode = GeometricSolutions.ReturnCode.Default
@@ -255,6 +250,13 @@ function IntegratorRun(sol::GeometricSolution, int::AbstractIntegrator, n₁::In
 
     # copy initial condition from solution to solutionstep and initialize
     solstep = solutionstep(int, sol[n₁ - 1]; kwargs...)
+
+    # a run from the first step starts from reset caches; a later first step continues the
+    # solution and keeps the state that the caches carry from the step before; the reset comes
+    # after `solutionstep`, which reads no cache, so that a keyword it rejects leaves the caches
+    # as they are; `reset!` has methods for the integrators of this package's protocol only, so
+    # any other integrator type runs without a reset
+    n₁ == 1 && int isa AbstractGeometricIntegrator && reset!(int)
 
     new_run(sol, int, solstep, record, callback, n₁, n₂, on_failure)
 end

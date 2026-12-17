@@ -14,8 +14,9 @@ so that a compat-only bump can be told apart from an interface change.
 * A run of an `AbstractGeometricIntegrator` whose first step is 1 starts from reset caches:
   `IntegratorRun`, and so `init`, `integrate!(sol, int)`, `integrate(int)`,
   `integrate(problem, method)` and each member of `integrate(ensemble, method)`, calls
-  `reset!(int)` once after it checks its arguments and before its first step. A run whose first
-  step is after 1, such as `integrate!(sol, int, 6, n)`, continues the solution and calls no
+  `reset!(int)` once after it checks its arguments and builds the solution step, before its
+  first step, so that a run that throws on an argument or a keyword resets no cache. A run whose
+  first step is after 1, such as `integrate!(sol, int, 6, n)`, continues the solution and calls no
   `reset!`, and a run of an `AbstractIntegrator` that is no `AbstractGeometricIntegrator` calls
   none either. `reset!(int::GeometricIntegrator)` calls `reset!` on the cache of the working
   type and on the cache of every other data type of its `CacheDict`, and `reset!` of any other

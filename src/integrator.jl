@@ -180,9 +180,9 @@ of `method` for `problem` with the keywords `kwargs`.
 
 `on_failure`, `record` and `callback` are those of `integrate!`. `init` checks the range, and
 the values of `on_failure` and `record`, and raises the `ArgumentError` of `integrate!` before it
-writes anything; it then calls `reset!(integrator)` for `n₁ == 1`, sets the solution's `retcode`
-to `Default` and its `stats` to empty stats, and builds the solution step with the other
-keywords. It takes no step.
+writes anything; it then sets the solution's `retcode` to `Default` and its `stats` to empty
+stats, builds the solution step with the other keywords, and calls `reset!(integrator)` for
+`n₁ == 1`. It takes no step.
 
 `init` on an `EnsembleProblem` raises an `ArgumentError`: an ensemble has no single run, and
 `integrate(ensemble, method)` integrates its members.
