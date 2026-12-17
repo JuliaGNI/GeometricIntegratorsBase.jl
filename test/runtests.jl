@@ -11,6 +11,7 @@ if "core" in GROUPS
     @safetestset "Solvers" include("solvers.jl")
     @safetestset "Integrate" include("integrate.jl")
     @safetestset "Extrapolation" include("extrapolation/extrapolation.jl")
+    @safetestset "Midpoint extrapolation" include("extrapolation/midpoint.jl")
     @safetestset "Integrator" include("integrator.jl")
     @safetestset "Explicit Euler" include("integrators/explicit_euler.jl")
     @safetestset "Implicit Euler" include("integrators/implicit_euler.jl")

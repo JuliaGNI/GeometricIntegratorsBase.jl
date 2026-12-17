@@ -218,7 +218,7 @@ function solutionstep!(sol, history, problem::AbstractProblemPODE, extrap::Midpo
 
     tmpsol = copy(history[1])
 
-    while abs(t + Δt) < abs(sol.t)
+    while abs(t + Δt - history[1].t) < abs(sol.t - history[1].t)
         prvsol = copy(tmpsol)
         tmpsol.time .= t + Δt
         _extrapolate!(tmpsol, prvsol, problem, extrap)
@@ -312,7 +312,7 @@ function extrapolate!(newsol, oldsol, problem::GeometricProblem, extrap::Midpoin
     t = oldsol.t
     tmpsol = copy(oldsol)
 
-    while abs(t + Δt) < abs(newsol.t)
+    while abs(t + Δt - oldsol.t) < abs(newsol.t - oldsol.t)
         prvsol = copy(tmpsol)
         tmpsol.time .= t + Δt
         _extrapolate!(tmpsol, prvsol, problem, extrap)
