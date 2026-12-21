@@ -7,6 +7,16 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### Tests
+
+* Add `test/quality/explicit_imports.jl` running `ExplicitImports.test_explicit_imports` in the
+  `core` group, remove eight stale explicit imports from `src/GeometricIntegratorsBase.jl` (and the
+  unused `Unicode` dependency from `Project.toml`), and import `initialtime` directly from
+  `GeometricBase` in `test/extrapolation/extrapolation.jl`.
+
+
 ## 0.8.4
 
 ### Fixes

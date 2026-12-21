@@ -1,8 +1,9 @@
 using GeometricIntegratorsBase
 using Test
 
+using GeometricBase: initialtime
 using GeometricIntegratorsBase: functions, timestep, value
-using GeometricIntegratorsBase: extrapolate!, initialguess, initialstate, initialtime
+using GeometricIntegratorsBase: extrapolate!, initialguess, initialstate
 using GeometricIntegratorsBase: StateVariable, VectorfieldVariable
 
 include("../helpers/harmonic_oscillator.jl")

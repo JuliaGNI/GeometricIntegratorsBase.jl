@@ -1,11 +1,11 @@
 using GeometricIntegratorsBase
 using Test
 
+import CommonSolve
 import GeometricBase
 import GeometricEquations
 import GeometricSolutions
 import GeometricSolvers
-import Unicode
 
 # A name this package *owns* while one of its dependencies owns a different function of the same
 # name is a re-definition rather than an extension. The two generics never meet: a property set
@@ -19,7 +19,7 @@ import Unicode
 # `identify_package` is what answers "is this module a direct dependency of `mod`", which is the
 # right scope: a transitively loaded package is not one this module can shadow by accident. Testing
 # instead whether `mod` *binds* the module's name would miss a dependency reached as
-# `using Dep: name`, which is how this package reaches `Unicode`.
+# `import Dep: name`, which is how this package reaches `CommonSolve`.
 #
 # Two things are outside the scan, both empty for this package and neither of them silent if that
 # changes: a function declared in a *submodule*, because `names` lists the submodule itself and not
@@ -83,12 +83,12 @@ end
 # itself, and it excludes every `using`- and `import`-introduced binding, so the upstreams cannot
 # be recovered from it.
 #
-# `Unicode` is in the list because it is reached as `using Unicode: normalize`, the binding form an
-# earlier version of this check missed entirely. `Base` and `Core` are deliberately not asserted:
-# `upstream_modules` seeds those itself, so asserting them would pin the seeding rather than the
-# derivation.
+# `CommonSolve` is in the list because it is reached as `import CommonSolve: init, step!, solve!`,
+# the binding form an earlier version of this check missed entirely. `Base` and `Core` are
+# deliberately not asserted: `upstream_modules` seeds those itself, so asserting them would pin the
+# seeding rather than the derivation.
 @test upstream_modules(GeometricIntegratorsBase) ⊇
-      [GeometricBase, GeometricEquations, GeometricSolutions, GeometricSolvers, Unicode]
+      [CommonSolve, GeometricBase, GeometricEquations, GeometricSolutions, GeometricSolvers]
 
 result = shadowed_generics(GeometricIntegratorsBase)
 
