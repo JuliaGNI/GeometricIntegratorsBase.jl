@@ -8,22 +8,17 @@ using OffsetArrays
 
 import GeometricSolvers
 
-using Unicode: normalize
-
 # CommonSolve's iteration interface, extended for the types of this package only. GeometricSolvers
 # imports the same `init` and `solve!`.
 import CommonSolve: init, step!, solve!
 
-import Base: Callable
 import GeometricBase: equations, nconstraints, parameters, tableau
-import GeometricBase: initialguess, initialstate, initialtime
-import GeometricBase: timestep, timespan
+import GeometricBase: initialguess, initialstate
+import GeometricBase: timestep
 import GeometricBase: reset!, solutionstep!, update!
 import GeometricBase: solution, solutionkeys, state, vectorfield
 import GeometricBase: integrate, integrate!
-import GeometricBase: periodic, verifyrange
-import GeometricBase: AbstractVariable, AbstractScalarVariable, AbstractStateVariable,
-                      TimeVariable
+import GeometricBase: AbstractStateVariable, TimeVariable
 
 # The names below are all defined upstream, and importing them is what makes the definitions
 # further down this package *extensions* of those functions rather than new ones. Without the
