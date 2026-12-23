@@ -11,6 +11,7 @@ using ADTypes: AutoFiniteDiff, AutoForwardDiff
 using GeometricIntegratorsBase: default_options, default_solver, nlsolution, solutionstep,
                                 solve_step!, solver, step_outcome, timestep, withoutsolver
 
+include("helpers/allocations.jl")
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 include("helpers/nonlinear.jl")
@@ -33,9 +34,6 @@ thrown(f) =
     catch e
         e
     end
-
-# the bytes of the second of two calls, through a function barrier
-allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
 
 const SOLVERS = [
     "Newton()" => GS.Newton(),
@@ -103,13 +101,13 @@ end
     # quantum by which Windows rounds the figures; 16 B per step over the N extra steps is 800 B.
     # The control shows that the helper sees an allocation.
     N = 50
-    @test allocations(collect, (1:N,)) > 0
+    @test min_allocated(collect, 1:N) > 0
     Δt = timestep(prob)
     lprob = mkprob(; timespan = (0.0, 2N * Δt), timestep = Δt)
     lint = GeometricIntegrator(lprob, m; solver = s)
     lsol = GeometricSolution(lprob)
-    b1 = allocations(integrate!, (lsol, lint, 1, N))
-    b2 = allocations(integrate!, (lsol, lint, 1, 2N))
+    b1 = min_allocated(integrate!, lsol, lint, 1, N)
+    b2 = min_allocated(integrate!, lsol, lint, 1, 2N)
     @test abs(b2 - b1) <= 16
 end
 

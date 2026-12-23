@@ -5,6 +5,7 @@ using Test
 
 import GeometricIntegratorsBase: IntegratorCache, CacheType
 
+include("helpers/allocations.jl")
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 
@@ -50,8 +51,62 @@ caches = CacheDict(prob, TestMethod())
 
 GeometricIntegratorsBase.update!(c::TestCache, q) = (c.q .= q; nothing)
 
-# the bytes of the second of two calls, through a function barrier
-allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
+@testset "min_allocated" begin
+    sink = Ref(Int[])
+    function alloc_on!(calls::Base.RefValue{Int}, sink::Base.RefValue{Vector{Int}},
+            lo::Int, hi::Int)
+        c = (calls[] += 1)
+        if lo <= c <= hi
+            sink[] = Vector{Int}(undef, 16)
+        end
+        return nothing
+    end
+    function kw_alloc(sink::Base.RefValue{Vector{Int}}, len::Int; alloc::Bool)
+        if alloc
+            sink[] = Vector{Int}(undef, len)
+        end
+        return nothing
+    end
+
+    # warm-up exclusion: allocation on call 1 only is excluded from the measured minimum
+    calls = Ref(0)
+    @test min_allocated(1, alloc_on!, calls, sink, 1, 1) == 0
+    @test calls[] == 2
+
+    # spike rejection with default n = 5: spikes on measured calls 1..4 are rejected by call 5,
+    # and spikes on measured calls 2..5 (including the last call) are rejected by call 1
+    calls = Ref(0)
+    @test min_allocated(alloc_on!, calls, sink, 2, 5) == 0
+    @test calls[] == 6
+    calls = Ref(0)
+    @test min_allocated(alloc_on!, calls, sink, 3, 6) == 0
+    @test calls[] == 6
+
+    # explicit n controls the number of measured calls
+    calls = Ref(0)
+    @test min_allocated(3, alloc_on!, calls, sink, 2, 3) == 0
+    @test calls[] == 4
+    calls = Ref(0)
+    @test min_allocated(2, alloc_on!, calls, sink, 2, 3) > 0
+    @test calls[] == 3
+
+    # non-positive n is rejected before calling f
+    for bad_n in (0, -1)
+        calls = Ref(0)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1" min_allocated(
+            bad_n, alloc_on!, calls, sink, 1, 1)
+        @test calls[] == 0
+    end
+
+    # keyword forwarding reaches both warm-up and measured calls
+    @test min_allocated(kw_alloc, sink, 16; alloc = false) == 0
+    @test min_allocated(kw_alloc, sink, 16; alloc = true) > 0
+    @test min_allocated(2, kw_alloc, sink, 16; alloc = false) == 0
+    @test min_allocated(2, kw_alloc, sink, 16; alloc = true) > 0
+
+    # positive control: an allocating call reports positive bytes
+    @test min_allocated(collect, 1:4) > 0
+end
 
 @testset "The cache of the working type and the Dict of the others" begin
     caches = CacheDict(prob, TestMethod())
@@ -80,10 +135,10 @@ allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
     @test isconcretetype(typeof(c))
     @test c === cache(int) === cd.cache
     # the type is a constant of the call, as in a residual
-    @test allocations(i -> cache(i, Float64), (int,)) == 0
-    @test allocations(cache, (int,)) == 0
+    @test min_allocated(i -> cache(i, Float64), int) == 0
+    @test min_allocated(cache, int) == 0
     # the control: the barrier sees an allocation
-    @test allocations(collect, (1:4,)) > 0
+    @test min_allocated(collect, 1:4) > 0
     @test isempty(cd.caches)
     # the first run adds the cache of the dual type of the default Jacobian, a second run none
     integrate(int)
