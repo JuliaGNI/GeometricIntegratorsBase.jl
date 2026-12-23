@@ -8,6 +8,7 @@ import GeometricSolvers
 using GeometricIntegratorsBase.OffsetArrays: OffsetVector
 using GeometricIntegratorsBase: init, step!, solve!, IntegratorRun
 
+include("helpers/allocations.jl")
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 include("helpers/nonlinear.jl")
@@ -808,11 +809,6 @@ end
           MethodError
 end
 
-# the bytes of the second of two calls, through a function barrier
-function allocations(f::F, args::A; kw...) where {F, A}
-    (f(args...; kw...); @allocated f(args...; kw...))
-end
-
 nop(run, n, status) = nothing
 
 # `N` calls of `step!` on a run of the steps `1:N`. The loop runs behind a function barrier:
@@ -831,11 +827,12 @@ steps!(sol, int, N) = step_n!(init(sol, int, 1, N), N)
         prob = problem(; timespan = (0.0, 2N * 0.1), timestep = 0.1)
         int = GeometricIntegrator(prob, m)
         sol = GeometricSolution(prob)
-        b₁ = minimum(allocations(f, (sol, int, N); kw...) for _ in 1:3)
-        b₂ = minimum(allocations(f, (sol, int, 2N); kw...) for _ in 1:3)
+        b₁ = min_allocated(f, sol, int, N; kw...)
+        b₂ = min_allocated(f, sol, int, 2N; kw...)
         (b₁, b₂)
     end
     run!(sol, int, N; kw...) = integrate!(sol, int, 1, N; kw...)
+    @test min_allocated(collect, 1:4) > 0
     # the solution steps of the PODE and HODE hold two variables of one type, and those of
     # the IODE and LODE three variables of two types
     for (f, m, kw) in ((run!, ImplicitMidpoint(), (;)),

@@ -7,6 +7,7 @@ using GeometricBase: State, StateWithError, TimeVariable, VectorfieldVariable
 using GeometricBase: initialstate, periodic, value
 using GeometricIntegratorsBase: enforce_periodicity!, internal, nhistory
 
+include("helpers/allocations.jl")
 include("helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
 
@@ -922,19 +923,18 @@ end
     end
 end
 
-# the bytes of the second of two calls, through a function barrier
-allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
-
 # moves the first component of `q` by 3π, out of its range, and wraps it back
 shift_and_wrap!(solstep) = (solstep.q[1] += 3π; enforce_periodicity!(solstep))
 
 # The variables of a solution step differ in type, as the algebraic variables of an IODE or the
 # multipliers of a DAE do, and `enforce_periodicity!` runs at every step.
 @testset "enforce_periodicity! allocates nothing" begin
+    @test min_allocated(collect, 1:4) > 0
+
     @testset "$(nameof(problem))" for problem in (odeproblem, podeproblem, hodeproblem,
         iodeproblem, lodeproblem, daeproblem, pdaeproblem, hdaeproblem, idaeproblem,
         ldaeproblem)
-        @test allocations(enforce_periodicity!, (SolutionStep(problem()),)) == 0
+        @test min_allocated(enforce_periodicity!, SolutionStep(problem())) == 0
     end
 
     H = HarmonicOscillator
@@ -948,10 +948,17 @@ shift_and_wrap!(solstep) = (solstep.q[1] += 3π; enforce_periodicity!(solstep))
             periodicity = ([0.0], [2π])))
     @testset "$(name) with a wrap" for (name, prob) in pairs(periodic_problems)
         solstep = SolutionStep(prob)
-        @test allocations(shift_and_wrap!, (solstep,)) == 0
-        # the two calls moved q₁ = 0.5 by 6π and wrapped it back by three periods
-        # (0.5 + π after the first); the sums run up to 4π + 0.5, hence the absolute tolerance
-        @test solstep.q[1] ≈ 0.5 + 6π - 3 * 2π atol = 8 * eps(4π)
+        @test min_allocated(shift_and_wrap!, solstep) == 0
+        # one warm-up plus five measured calls move q₁ = 0.5 by 18π and wrap it back by nine
+        # periods (0.5 + π after each odd call); the sums run up to 4π + 0.5, hence the
+        # absolute tolerance
+        @test solstep.q[1] ≈ 0.5 atol = 8 * eps(4π)
+    end
+
+    @testset "update! allocates nothing for a single variable" begin
+        solstep = SolutionStep(odeproblem())
+        Δ = (q = [0.1, 0.2],)
+        @test min_allocated(update!, solstep, Δ) == 0
     end
 end
 

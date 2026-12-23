@@ -14,6 +14,7 @@ import GeometricEquations
 import GeometricIntegratorsBase: integrate_step!
 import GeometricSolvers
 
+include("helpers/allocations.jl")
 include("helpers/harmonic_oscillator.jl")
 import .HarmonicOscillator
 import .HarmonicOscillator: odeproblem
@@ -132,9 +133,6 @@ thrown(f) =
     end
 message(e) = e === nothing ? "" : sprint(showerror, e)
 
-# the bytes of the second of two calls, through a function barrier
-allocations(f::F, args::A) where {F, A} = (f(args...); @allocated f(args...))
-
 sq_v(v, t, q, params) = (v[1] = -params.k * q[1]^2; nothing)
 function ensk()
     ODEEnsemble(sq_v, (0.0, 1.0), 0.1, [(q = [1.0],), (q = [2.0],)];
@@ -220,11 +218,11 @@ end
 @testset "The bytes of an ensemble" begin
     m = ImplicitMidpoint()
     e2, e6 = ensn(2), ensn(6)
-    b(f, ge) = minimum(allocations(f, (ge, m)) for _ in 1:3)
-    b2, b6 = b(integrate, e2), b(integrate, e6)
-    l2, l6 = b(loop_per_member, e2), b(loop_per_member, e6)
+    @test min_allocated(collect, 1:4) > 0
+    b2, b6 = min_allocated(integrate, e2, m), min_allocated(integrate, e6, m)
+    l2, l6 = min_allocated(loop_per_member, e2, m), min_allocated(loop_per_member, e6, m)
     p = GeometricEquations.problem(e2, 1)
-    bi = minimum(allocations(GeometricIntegrator, (p, m)) for _ in 1:3)
+    bi = min_allocated(GeometricIntegrator, p, m)
     # each member beyond the second costs at least half an integrator less than in the loop
     @test (b6 - b2) / 4 + bi / 2 ≤ (l6 - l2) / 4
 end

@@ -15,6 +15,13 @@ so that a compat-only bump can be told apart from an interface change.
   `core` group, remove eight stale explicit imports from `src/GeometricIntegratorsBase.jl` (and the
   unused `Unicode` dependency from `Project.toml`), and import `initialtime` directly from
   `GeometricBase` in `test/extrapolation/extrapolation.jl`.
+* Replace the per-file allocation helpers with a shared `min_allocated` function barrier in
+  `test/helpers/allocations.jl` that warms up once and returns the minimum byte count across 5
+  readings by default (positional `n` supported for explicit sample counts). All 9 pre-existing
+  allocation assertions across `test/cache.jl`, `test/integrate.jl`, `test/integrator.jl`,
+  `test/solutionstep.jl` and `test/solvers.jl` now read through `min_allocated`, alongside unit
+  tests for `min_allocated` in `test/cache.jl`, positive allocation controls in each file, and a
+  zero-allocation check on single-variable `update!` in `test/solutionstep.jl`.
 
 
 ## 0.8.4
