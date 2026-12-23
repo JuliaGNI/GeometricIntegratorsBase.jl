@@ -954,12 +954,12 @@ shift_and_wrap!(solstep) = (solstep.q[1] += 3π; enforce_periodicity!(solstep))
         # absolute tolerance
         @test solstep.q[1] ≈ 0.5 atol = 8 * eps(4π)
     end
+end
 
-    @testset "update! allocates nothing for a single variable" begin
-        solstep = SolutionStep(odeproblem())
-        Δ = (q = [0.1, 0.2],)
-        @test min_allocated(update!, solstep, Δ) == 0
-    end
+@testset "update! allocates nothing for a single variable" begin
+    solstep = SolutionStep(odeproblem())
+    Δ = (q = [0.1, 0.2],)
+    @test min_allocated(update!, solstep, Δ) == 0
 end
 
 @testset "solutionstep is public and not exported" begin

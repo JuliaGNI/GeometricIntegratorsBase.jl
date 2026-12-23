@@ -73,9 +73,13 @@ GeometricIntegratorsBase.update!(c::TestCache, q) = (c.q .= q; nothing)
     @test min_allocated(1, alloc_on!, calls, sink, 1, 1) == 0
     @test calls[] == 2
 
-    # spike rejection with default n = 5: spikes on measured calls 1..4 are rejected by call 5
+    # spike rejection with default n = 5: spikes on measured calls 1..4 are rejected by call 5,
+    # and spikes on measured calls 2..5 (including the last call) are rejected by call 1
     calls = Ref(0)
     @test min_allocated(alloc_on!, calls, sink, 2, 5) == 0
+    @test calls[] == 6
+    calls = Ref(0)
+    @test min_allocated(alloc_on!, calls, sink, 3, 6) == 0
     @test calls[] == 6
 
     # explicit n controls the number of measured calls
@@ -85,6 +89,14 @@ GeometricIntegratorsBase.update!(c::TestCache, q) = (c.q .= q; nothing)
     calls = Ref(0)
     @test min_allocated(2, alloc_on!, calls, sink, 2, 3) > 0
     @test calls[] == 3
+
+    # non-positive n is rejected before calling f
+    for bad_n in (0, -1)
+        calls = Ref(0)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1" min_allocated(
+            bad_n, alloc_on!, calls, sink, 1, 1)
+        @test calls[] == 0
+    end
 
     # keyword forwarding reaches both warm-up and measured calls
     @test min_allocated(kw_alloc, sink, 16; alloc = false) == 0
