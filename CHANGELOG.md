@@ -15,6 +15,10 @@ so that a compat-only bump can be told apart from an interface change.
   GeometricSolutions 0.8, the removal of the type parameter `N` of `TimeSeries`, does not reach this
   package: it reads the number of steps through `ntime` and names no `TimeSeries` type anywhere. A
   compat-only change; no behaviour, signature or result changes.
+* The lower bound of CommonSolve rises from 0.2.4 to 0.2.9, the first release that declares `init`,
+  `step!` and `solve!` public. The package imports the three names, and its ExplicitImports test
+  accepts only public names, so the test failed at the old bound. No behaviour, signature or result
+  changes.
 
 ### New Features
 
