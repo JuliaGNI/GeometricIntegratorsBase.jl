@@ -131,19 +131,20 @@ function check_on_failure(on_failure)
 end
 
 # An integrator without a solver is one to which no method of `solver` applies, or whose solver
-# is `nothing`: it returns no status that a record could hold.
-function check_record(record, sol::GeometricSolution, int::AbstractIntegrator, n₁, n₂)
+# is `nothing`: it returns no status that a record could hold. The message calls the record `name`.
+function check_record(record, sol::GeometricSolution, int::AbstractIntegrator, n₁, n₂,
+        name = "record")
     record === nothing && return nothing
     R = statstype(sol)
     record isa AbstractVector{GeometricSolvers.SolverStatus{R}} ||
-        throw(ArgumentError("record is refused: it takes nothing or an " *
+        throw(ArgumentError("$(name) is refused: it takes nothing or an " *
                             "AbstractVector{GeometricSolvers.SolverStatus{$(R)}}, " *
                             "got a $(typeof(record))"))
     issubset(n₁:n₂, axes(record, 1)) ||
-        throw(ArgumentError("record is refused: its axes $(axes(record, 1)) do not cover " *
+        throw(ArgumentError("$(name) is refused: its axes $(axes(record, 1)) do not cover " *
                             "the steps $(n₁):$(n₂)"))
     hassolver(int) ||
-        throw(ArgumentError("record is refused: the integrator has no solver"))
+        throw(ArgumentError("$(name) is refused: the integrator has no solver"))
     return nothing
 end
 

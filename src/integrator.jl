@@ -209,7 +209,7 @@ end
 """
 ```julia
 integrate(problem, method; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
-integrate(ensemble::EnsembleProblem, method; on_failure = :warn, kwargs...)
+integrate(ensemble::EnsembleProblem, method; on_failure = :warn, record = nothing, kwargs...)
 integrate(integrator; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
 ```
 
@@ -228,9 +228,25 @@ its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as `
 a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the next member runs,
 and the warnings back off per member; with `:error`, the first failure throws.
 
-An ensemble takes no record and no callback, and its members share one problem type and the
-axes of the initial state; anything else raises an `ArgumentError` before the first step of any
-member. The members also share the method, the caches and the solver of the first member:
+The `record` of an ensemble is `nothing` or an `AbstractVector` with one entry per member, in the
+order of the members, whose axis is `1:n` for `n` members. The entry `record[i]` is `nothing` or
+a vector that follows the rules of the `record` of `integrate!`, and the run of member `i` writes
+it:
+```julia
+record = [Vector{GeometricSolvers.SolverStatus{Float64}}(undef, ntime(member))
+          for member in ensemble]
+integrate(ensemble, method; record)
+```
+Any other container or axis, an entry that `integrate!` refuses, and one vector for two members
+raise an `ArgumentError` before the first step of any member, and no record is written. Two
+distinct views of the same memory are not detected: each member needs a vector with storage of
+its own. A method without a solver takes only `nothing` entries. With `on_failure = :error`, the
+records hold the statuses up to the failed step, that step included, and those of the later
+members are not written.
+
+An ensemble takes no callback, and its members share one problem type and the axes of the
+initial state; anything else raises an `ArgumentError` before the first step of any member. The
+members also share the method, the caches and the solver of the first member:
 `initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run once, for
 the first member. So none of them may depend on member data, such as a parameter or an initial
 state: the method that `initmethod` returns, its caches, and the solver with its options are the
@@ -243,8 +259,6 @@ end
 function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
         on_failure = :warn, record = nothing, callback = nothing, kwargs...)
     check_on_failure(on_failure)
-    record === nothing ||
-        throw(ArgumentError("record is refused: an ensemble takes no record"))
     callback === nothing ||
         throw(ArgumentError("callback is refused: an ensemble takes no callback"))
     # each member's problem is built once: `EnsembleProblem` builds it at each access
@@ -253,12 +267,38 @@ function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
 
     solutions = Solution(problems)
     int = GeometricIntegrator(first(members), integratormethod; kwargs...)
+    check_member_records(record, solutions, int)
 
-    for (member, solution) in zip(members, solutions)
-        solve!(init(solution, memberintegrator(int, member); on_failure))
+    for (i, (member, solution)) in enumerate(zip(members, solutions))
+        solve!(init(solution, memberintegrator(int, member); on_failure,
+            record = record === nothing ? nothing : record[i]))
     end
 
     return solutions
+end
+
+# The record of an ensemble is `nothing` or a vector with an entry per member, each one the record
+# of a single run. Two members with one vector are refused, because the later run would overwrite
+# the statuses of the earlier one.
+check_member_records(::Nothing, solutions, int) = nothing
+
+function check_member_records(records, solutions, int)
+    n = length(solutions)
+    records isa AbstractVector && axes(records, 1) == 1:n ||
+        throw(ArgumentError("record is refused: an ensemble takes nothing or an " *
+                            "AbstractVector with one record per member, whose axis is 1:$(n), " *
+                            "got a $(summary(records))"))
+    member = IdDict{Any, Int}()
+    for (i, solution) in enumerate(solutions)
+        record = records[i]
+        check_record(record, solution, int, 1, ntime(solution), "record[$(i)]")
+        record === nothing && continue
+        j = get!(member, record, i)
+        j == i ||
+            throw(ArgumentError("record[$(i)] is refused: it is the same vector as " *
+                                "record[$(j)], and each member needs its own"))
+    end
+    return nothing
 end
 
 """

@@ -16,6 +16,17 @@ so that a compat-only bump can be told apart from an interface change.
   package: it reads the number of steps through `ntime` and names no `TimeSeries` type anywhere. A
   compat-only change; no behaviour, signature or result changes.
 
+### New Features
+
+* `integrate(ensemble, method; record = [r₁, r₂, …])` writes the status of each step of each member
+  of an `EnsembleProblem`: `record` holds one entry per member, in the order of the members, and
+  each entry is `nothing` or a vector that follows the rules of the `record` of a single run. A
+  container of another form, such as one flat vector of statuses, an entry that a single run
+  refuses, and one vector for two members raise an `ArgumentError` before the first step of any
+  member, and the message for an entry names it, such as `record[3]`. Until now an ensemble
+  refused every `record`, so the status of a single step of a member was lost. An ensemble still
+  takes no `callback`.
+
 ### Documentation
 
 * The page "Output during a Run" documents the `callback` of `integrate` and `integrate!`: what it

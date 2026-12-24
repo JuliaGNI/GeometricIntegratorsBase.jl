@@ -7,6 +7,7 @@ using GeometricIntegratorsBase: current, history, parameters, withoutsolver
 using GeometricEquations: GeometricProblem, ODEProblem, SubstepProblem
 using GeometricEquations: EnsembleProblem, ODE, ODEEnsemble
 using GeometricIntegratorsBase: Solution
+using GeometricIntegratorsBase.OffsetArrays: OffsetVector
 using GeometricSolutions: ntime
 
 import GeometricEquations
@@ -190,7 +191,126 @@ const SHARE = "ArgumentError: the members of an ensemble share one integrator: "
     end
 end
 
-@testset "An ensemble refuses record, callback and init" begin
+# a status that no solve returns marks an entry that a run must not write
+const MARK = GeometricSolvers.SolverStatus{Float64}(GeometricSolvers.STALLED, Int16(-7),
+    Int32(-7), -7.0, -7.0, Int32(-7), true, true, Int16(-7), Int32(-7), -7.0, -7.0, -7.0,
+    true, true)
+marks(n = 10) = fill(MARK, n)
+unwritten(r) = all(s -> s === MARK, r)
+
+const fieldcalls = Ref(0)
+counted_v(v, t, q, params) = (fieldcalls[] += 1; v[1] = -params.k * q[1]^2; nothing)
+function ensc()
+    ODEEnsemble(counted_v, (0.0, 1.0), 0.1, [(q = [1 + i / 10],) for i in 1:3];
+        parameters = [(k = 0.5 + i / 10,) for i in 1:3])
+end
+# member 2 fails at step 3 with NONFINITE
+late_nan_v(v, t, q, params) = (v[1] = t > params.a ? NaN : -q[1]; nothing)
+function ensfail()
+    ODEEnsemble(late_nan_v, (0.0, 1.0), 0.1, [1.0];
+        parameters = [(a = 9.0,), (a = 0.22,), (a = 9.0,)])
+end
+
+@testset "An ensemble takes a record per member" begin
+    @testset "The records of $(nameof(typeof(m)))" for m in (ImplicitMidpoint(), ImplicitEuler())
+        plain = integrate(ensn(3), m)
+        owns = map(1:3) do i
+            r = marks()
+            integrate(GeometricEquations.problem(ensn(3), i), m; record = r)
+            r
+        end
+        @test allunique(owns)
+        records = [marks(), marks(12), marks()]
+        sols = integrate(ensn(3), m; record = records)
+        for i in 1:3
+            @test records[i][1:10] == owns[i]
+            @test all(n -> sols[i].q[n] == plain[i].q[n], 0:10)
+            @test sols[i].stats === plain[i].stats
+        end
+        @test unwritten(records[2][11:12])
+        # an entry of `nothing` writes nothing, and the other members keep their records
+        records = [marks(), nothing, marks()]
+        integrate(ensn(3), m; record = records)
+        @test records[1] == owns[1]
+        @test records[3] == owns[3]
+        sols = integrate(ensn(3), m; record = [nothing, nothing, nothing])
+        @test all(i -> sols[i].stats === plain[i].stats, 1:3)
+        # the columns of a matrix are distinct views
+        table = fill(MARK, 10, 3)
+        integrate(ensn(3), m; record = eachcol(table))
+        @test table == reduce(hcat, owns)
+    end
+
+    @testset "Refused before the first step" begin
+        good, same = marks(), marks()
+        container = "ArgumentError: record is refused: an ensemble takes nothing or an " *
+                    "AbstractVector with one record per member"
+        for (record, phrases) in (
+            (marks(), (container, "1:3")),
+            ([good, same], (container, "1:3")),
+            ([good, same, marks(), marks()], (container, "1:3")),
+            ((good, same, marks()), (container, "1:3")),
+            (OffsetVector([good, same, marks()], 0:2), (container, "1:3")),
+            (marks(3), ("ArgumentError: record[1] is refused: it takes nothing or an ",)),
+            ([good, same, marks(9)],
+            ("ArgumentError: record[3] is refused: its axes ", "1:10")),
+            ([good, zeros(10), same],
+            ("ArgumentError: record[2] is refused: it takes nothing or an ",
+                "SolverStatus{Float64}")),
+            ([same, good, same], ("ArgumentError: record[3] is refused: ", "record[1]")))
+            fieldcalls[] = 0
+            e = thrown(() -> integrate(ensc(), ImplicitMidpoint(); record))
+            @test e isa ArgumentError
+            @test startswith(message(e), first(phrases))
+            @test all(p -> occursin(p, message(e)), phrases)
+            @test fieldcalls[] == 0
+        end
+        @test unwritten(good) && unwritten(same)
+        # the count of the calls sees a step
+        integrate(ensc(), ImplicitMidpoint(); record = [good, same, nothing])
+        @test fieldcalls[] > 0
+        @test !unwritten(good) && !unwritten(same)
+    end
+
+    @testset "A method without a solver" begin
+        records = [marks() for _ in 1:3]
+        for (record, i) in ((records, 1), ([nothing, records[2], nothing], 2))
+            e = thrown(() -> integrate(ensn(3), ExplicitEuler(); record))
+            @test e isa ArgumentError
+            @test startswith(message(e),
+                "ArgumentError: record[$i] is refused: the integrator has no solver")
+        end
+        @test all(unwritten, records)
+        plain = integrate(ensn(3), ExplicitEuler())
+        sols = integrate(ensn(3), ExplicitEuler(); record = [nothing, nothing, nothing])
+        @test all(i -> all(n -> sols[i].q[n] == plain[i].q[n], 0:10), 1:3)
+    end
+
+    @testset "A member that fails" begin
+        own = marks()
+        integrate(GeometricEquations.problem(ensfail(), 1), ImplicitEuler(); record = own)
+        records = [marks() for _ in 1:3]
+        sols = @test_logs (:warn, r"^Nonlinear solver failed at timestep n=3") integrate(
+            ensfail(), ImplicitEuler(); record = records)
+        @test records[1] == own
+        @test records[2][3].code == GeometricSolvers.NONFINITE
+        @test unwritten(records[2][4:10])
+        @test records[3] == own
+        @test [sols[i].stats.naccept for i in 1:3] == [10, 2, 10]
+
+        records = [marks() for _ in 1:3]
+        e = thrown(() -> integrate(ensfail(), ImplicitEuler(); record = records,
+            on_failure = :error))
+        @test e isa ErrorException
+        @test startswith(message(e), "Nonlinear solver failed at timestep n=3")
+        @test records[1] == own
+        @test records[2][3].code == GeometricSolvers.NONFINITE
+        @test unwritten(records[2][4:10])
+        @test unwritten(records[3])
+    end
+end
+
+@testset "An ensemble refuses a flat record, a callback and init" begin
     for (kw, phrase) in (
         ((; record = Vector{GeometricSolvers.SolverStatus{Float64}}(undef, 10)),
         "ArgumentError: record is refused: "),
