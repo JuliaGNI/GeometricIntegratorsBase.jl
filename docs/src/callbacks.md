@@ -7,8 +7,9 @@ CurrentModule = GeometricIntegratorsBase
 A callback reports on a run while it computes. `integrate` and [`integrate!`](@ref) take it as the
 keyword `callback` and call it as `callback(run, n, status)` once for each step `n` that the run
 copies into the solution, after the copy. `run` is the [`IntegratorRun`](@ref), with `run.n == n`,
-and `status` is the status of the step: that of its nonlinear solve, or `nothing` for a method
-without a solver. The return value of the callback is ignored.
+and `status` is the `GeometricSolvers.SolverStatus` of the step, or `nothing` for a step that
+reports none. A method without a solver can give either one, so a callback must be ready for both.
+The return value of the callback is ignored.
 
 ## A progress bar
 
