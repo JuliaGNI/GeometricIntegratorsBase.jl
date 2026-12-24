@@ -457,7 +457,7 @@ end
     end
 
     @testset "A solve that starts from the state of the last one" begin
-        # the solutions differ by round-off: the serial run carries the state between the members
+        # the solutions can differ by round-off: the serial run carries the state between the members
         for kw in ((; initialguess = GeometricIntegratorsBase.NoInitialGuess()),
             (; solver = GeometricSolvers.Newton(; reuse = 3, keep_factor = true)))
             serial = integrate(ensy(7), ImplicitMidpoint(); kw...)
