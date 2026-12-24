@@ -254,10 +254,12 @@ own, so `threads = true` refuses the keyword `caches`. That refusal, and the one
 that is not `true` or `false`, is an `ArgumentError` before the first step.
 
 !!! warning "Functions that run in several tasks"
-    With `threads = true`, several tasks use the same functions of the problem, the same methods
-    of [`memberintegrator`](@ref), and the same `method`, `solver` and `initialguess` objects of
-    the call at the same time. None of them may write to shared data. The preconditioner `P` of
-    `GMRES(; preconditioner = P)` does: the tasks share it, and a solve writes to it.
+    With `threads = true`, several tasks call the functions of the problem,
+    [`memberintegrator`](@ref), and the integrator setup hooks (`initmethod`, `CacheDict`,
+    `default_solver`, `default_iguess`, `step_parameters`, `default_options`, `initsolver`), and
+    use the same `method`, `solver` and `initialguess` objects of the call, at the same time.
+    None of them may write to shared data. The preconditioner `P` of `GMRES(; preconditioner = P)`
+    does: the tasks share it, and a solve writes to it.
 
 With `threads = true`, the solution, the `retcode`, the `stats` and the record of each member equal
 those of the serial run, unless a solve starts from the state that an earlier solve left, as with
@@ -267,19 +269,21 @@ the next, the threaded one only within a task. The solutions then agree within t
 tolerance as long as no member fails and each solve converges to the same root from either state,
 and the `stats` may differ. With `NoInitialGuess()`, a step equation with several roots can give
 another solution, and a `NaN` that a failed member leaves can make the next members of the serial
-run, or of the task, fail too. The order of the warnings of different members is not fixed. A task stops at its first
-member that throws, in the vector field or by `on_failure = :error`. The call waits until every
-task has ended, and then throws the exception of the failed member with the lowest number; its
-cause in the exception stack is the `TaskFailedException` with the backtrace of the task. An
-`InterruptException` in the calling task ends that wait, and the other tasks run on to their end.
+run, or of the task, fail too. The order of the warnings of different members is not fixed. A task
+stops at its first member that throws, in the vector field or by `on_failure = :error`. The call
+waits until every task has ended, and then throws the exception of the failed member with the
+lowest number; its cause in the exception stack is the `TaskFailedException` with the backtrace of
+the task. An `InterruptException` in the calling task ends that wait, and the other tasks run on
+to their end.
 
 An ensemble takes no callback, and its members share one problem type and the axes of the
 initial state; anything else raises an `ArgumentError` before the first step of any member. The
-members also share the method, the caches and the solver of the first member:
-`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run once, or once
-per task with `threads = true`, and always for the first member. So none of them may depend on member data, such as
-a parameter or an initial state: the method that `initmethod` returns, its caches, and the solver
-with its options are the first member's for every member.
+members — or, with `threads = true`, the members of each task — share one integrator built from
+the first member: `initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options`
+run once, or once per task with `threads = true`, and always for the first member. So none of them
+may depend on member data, such as a parameter or an initial state: the method that `initmethod`
+returns, its caches, and the solver with its options are built from the first member for every
+member.
 """
 function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
     solve!(init(problem, method; kwargs...))

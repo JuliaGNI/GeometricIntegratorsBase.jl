@@ -524,6 +524,51 @@ end
             @test e₂ isa ErrorException
             @test message(e₂) == message(e₁)
         end
+
+        # with `record` and `on_failure = :error`, each task writes up to its failed step and
+        # leaves the later members of that task unwritten; with `:warn`, records match serial
+        ge = ODEEnsemble(late_nan_v, (0.0, 1.0), 0.1, [1.0];
+            parameters = [(a = a,) for a in (9.0, 0.22, 9.0, 9.0, 0.12, 9.0)])
+        serial_rec = [marks() for _ in 1:6]
+        @test_logs (:warn, r"timestep n=3") (:warn, r"timestep n=2") integrate(
+            ge, ImplicitEuler(); record = serial_rec)
+        for run in (r -> integrate_tasks(ge, ImplicitEuler(), 2; record = r),
+            r -> integrate(ge, ImplicitEuler(); threads = true, record = r))
+            records = [marks() for _ in 1:6]
+            @test_logs (:warn, failed) (:warn, failed) run(records)
+            @test records == serial_rec
+        end
+        # two tasks hold the chunks 1:3 and 4:6; member 2 fails at step 3, member 5 at step 2
+        records = [marks() for _ in 1:6]
+        e = thrown(() -> integrate_tasks(
+            ge, ImplicitEuler(), 2; on_failure = :error, record = records))
+        @test e isa ErrorException
+        @test startswith(message(e), "Nonlinear solver failed at timestep n=3")
+        @test records[1] == serial_rec[1]
+        @test records[2][1:3] == serial_rec[2][1:3]
+        @test records[2][3].code == GeometricSolvers.NONFINITE
+        @test unwritten(records[2][4:10])
+        @test unwritten(records[3])
+        @test records[4] == serial_rec[4]
+        @test records[5][1:2] == serial_rec[5][1:2]
+        @test records[5][2].code == GeometricSolvers.NONFINITE
+        @test unwritten(records[5][3:10])
+        @test unwritten(records[6])
+        # the public `threads = true` path writes member 2 up to step 3 and skips the rest of its
+        # chunk regardless of `Threads.nthreads()`
+        records = [marks() for _ in 1:6]
+        e = thrown(() -> integrate(
+            ge, ImplicitEuler(); threads = true, on_failure = :error, record = records))
+        @test e isa ErrorException
+        @test startswith(message(e), "Nonlinear solver failed at timestep n=3")
+        @test records[1] == serial_rec[1]
+        @test records[2][1:3] == serial_rec[2][1:3]
+        @test records[2][3].code == GeometricSolvers.NONFINITE
+        @test unwritten(records[2][4:10])
+        ntasks = min(Threads.nthreads(), 6)
+        chunks = [((k - 1) * 6 ÷ ntasks + 1):(k * 6 ÷ ntasks) for k in 1:ntasks]
+        c₂ = only(filter(c -> 2 in c, chunks))
+        @test all(i -> unwritten(records[i]), filter(>(2), c₂))
     end
 
     @testset "Refused before the first step" begin
