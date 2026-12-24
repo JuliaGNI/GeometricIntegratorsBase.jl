@@ -429,7 +429,8 @@ struct NoSolverMethod <: GeometricIntegratorsBase.AbstractIntegrator end
     let e = thrown(() -> integrate(ens(), ImplicitEuler(); record = sentinels(5)))
         @test e isa ArgumentError
         @test startswith(message(e),
-            "ArgumentError: record is refused: an ensemble takes no record")
+            "ArgumentError: record is refused: an ensemble takes nothing or an " *
+            "AbstractVector with one record per member")
     end
 end
 
