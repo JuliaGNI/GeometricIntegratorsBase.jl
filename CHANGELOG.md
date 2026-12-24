@@ -9,6 +9,12 @@ so that a compat-only bump can be told apart from an interface change.
 
 ## [Unreleased]
 
+### Documentation
+
+* The page "Output during a Run" documents the `callback` of `integrate` and `integrate!`: what it
+  receives and when a run calls it. Its example is a progress bar, written as a callback of a few
+  lines that needs no further package.
+
 ### Tests
 
 * Add `test/quality/explicit_imports.jl` running `ExplicitImports.test_explicit_imports` in the

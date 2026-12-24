@@ -29,6 +29,7 @@ makedocs(;
         "Home" => "index.md",
         "Extrapolation Methods" => "extrapolation.md",
         "Integrators" => "integrators.md",
+        "Output during a Run" => "callbacks.md",
         "Solvers" => "solvers.md",
         "Writing an Integrator" => "authors.md",
         "Dependencies" => [
