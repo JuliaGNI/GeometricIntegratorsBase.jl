@@ -264,18 +264,20 @@ those of the serial run, unless a solve starts from the state that an earlier so
 `initialguess = NoInitialGuess()`, which is the generic `default_iguess`, or with
 `solver = Newton(; reuse = k, keep_factor = true)`. A run carries that state from one member to
 the next, the threaded one only within a task. The solutions then agree within the solver's
-tolerance as long as no member fails, and the `stats` may differ. With `NoInitialGuess()`, a `NaN`
-that a failed member leaves can make the next members of the serial run, or of the task, fail
-too. The order of the warnings of different members is not fixed. A task stops at its first
+tolerance as long as no member fails and each solve converges to the same root from either state,
+and the `stats` may differ. With `NoInitialGuess()`, a step equation with several roots can give
+another solution, and a `NaN` that a failed member leaves can make the next members of the serial
+run, or of the task, fail too. The order of the warnings of different members is not fixed. A task stops at its first
 member that throws, in the vector field or by `on_failure = :error`. The call waits until every
 task has ended, and then throws the exception of the failed member with the lowest number; its
-cause in the exception stack is the `TaskFailedException` with the backtrace of the task.
+cause in the exception stack is the `TaskFailedException` with the backtrace of the task. An
+`InterruptException` in the calling task ends that wait, and the other tasks run on to their end.
 
 An ensemble takes no callback, and its members share one problem type and the axes of the
 initial state; anything else raises an `ArgumentError` before the first step of any member. The
 members also share the method, the caches and the solver of the first member:
-`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run only for
-the first member, whatever the number of tasks. So none of them may depend on member data, such as
+`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run once, or once
+per task with `threads = true`, and always for the first member. So none of them may depend on member data, such as
 a parameter or an initial state: the method that `initmethod` returns, its caches, and the solver
 with its options are the first member's for every member.
 """
