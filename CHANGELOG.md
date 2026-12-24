@@ -26,6 +26,13 @@ so that a compat-only bump can be told apart from an interface change.
   member, and the message for an entry names it, such as `record[3]`. Until now an ensemble
   refused every `record`, so the status of a single step of a member was lost. An ensemble still
   takes no `callback`.
+* `integrate(ensemble, method; threads = true)` runs the members of an `EnsembleProblem` on several
+  threads, in `min(Threads.nthreads(), n)` tasks for `n` members, each with an integrator of its
+  own; the default, `threads = false`, runs them one after another as before. With the default
+  options each member gets the solution, the `retcode`, the `stats` and the record of the serial
+  run. When a member throws, the call waits for every task and then throws the exception of the
+  failed member with the lowest number. The functions of the problem run in several tasks at the
+  same time and must not write to shared data. `threads = true` refuses the keyword `caches`.
 
 ### Documentation
 

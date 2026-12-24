@@ -104,12 +104,13 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 
 ### K10 · `CacheDict.caches`, the store of the data types other than the working type, has the abstract value type `Cache` — open, by decision
 
-- **location:** `src/cache.jl:49`
+- **location:** `src/cache.jl` `caches::Dict{DataType, Cache}`
 - **evidence:**
 
   `CacheDict` holds the cache of `datatype(problem)` in the field `cache`, of its concrete type,
   and the cache of every other data type, such as the dual type of the default Jacobian, in
-  `caches`, a `Dict{DataType, Cache}` keyed by the type (`src/cache.jl:45-56`). `getindex` fills
+  `caches`, a `Dict{DataType, Cache}` keyed by the type (`src/cache.jl`
+  `struct CacheDict{PT, MT, CT <: Cache}`). `getindex` fills
   an entry of `caches` on its first lookup with `Cache{ST}(problem, method)` and reads it back as
   a `Cache`; such a read is concrete only through the typeassert
   `::CacheType(ST, problem, method)`, whose type is computed from the arguments, and

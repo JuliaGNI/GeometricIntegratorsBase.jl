@@ -137,7 +137,8 @@ type, through `reset!(cache)` on each. A run whose first step is 1, an [`Integra
 with `n₁ == 1`, calls `reset!(int)` once before its first step, so that a cache method of
 `reset!` that clears the state a step carries to the next step makes each such run start from
 the same state; a run whose first step is after 1 continues the solution and calls no `reset!`.
-Each member of an ensemble is a run from the first step on the caches that the members share.
+Each member of an ensemble is a run from the first step on the caches that the members, or with
+`threads = true` the members of one task, share.
 
 The method of `reset!` for any other [`AbstractGeometricIntegrator`](@ref) does nothing. An
 integrator type that holds another integrator, or a cache outside its `caches`, adds a method
@@ -209,7 +210,8 @@ end
 """
 ```julia
 integrate(problem, method; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
-integrate(ensemble::EnsembleProblem, method; on_failure = :warn, record = nothing, kwargs...)
+integrate(ensemble::EnsembleProblem, method; on_failure = :warn, record = nothing,
+    threads = false, kwargs...)
 integrate(integrator; on_failure = :warn, record = nothing, callback = nothing, kwargs...)
 ```
 
@@ -219,11 +221,11 @@ every time step, and return the solution: `solve!(init(problem, method; …))`. 
 of the solution. `integrate(integrator)` builds a solution of the integrator's problem and
 passes all its keywords to `integrate!`.
 
-An ensemble builds one integrator, from its first member and the keywords `kwargs`, and
-integrates each member into its own solution with the view of that integrator that
-[`memberintegrator`](@ref) returns: the view of a `GeometricIntegrator` shares the caches and the
-solver, and carries the member's problem, so the step's parameters, the initial guess, the
-extrapolations and the vector fields are the member's. Each solution holds
+An ensemble builds one integrator, or one per task with `threads = true`, from its first member
+and the keywords `kwargs`, and integrates each member into its own solution with the view of that
+integrator that [`memberintegrator`](@ref) returns: the view of a `GeometricIntegrator` shares the
+caches and the solver, and carries the member's problem, so the step's parameters, the initial
+guess, the extrapolations and the vector fields are the member's. Each solution holds
 its own `retcode` and `stats`. With `on_failure = :warn`, each member warns as `integrate!` does:
 a `NONFINITE` or `SINGULAR` status or a `NaN` ends only that member's run, the next member runs,
 and the warnings back off per member; with `:error`, the first failure throws.
@@ -242,39 +244,104 @@ raise an `ArgumentError` before the first step of any member, and no record is w
 distinct views of the same memory are not detected: each member needs a vector with storage of
 its own. A method without a solver takes only `nothing` entries. With `on_failure = :error`, the
 records hold the statuses up to the failed step, that step included, and those of the later
-members are not written.
+members are not written; with `threads = true`, that holds for the members of each task.
+
+With `threads = false`, the default, the members run one after another in the calling task. With
+`threads = true`, `min(Threads.nthreads(), n)` tasks run them at the same time, each one a
+contiguous chunk of the members in their order. Julia needs more than one thread for a gain:
+start it with `julia --threads=auto` or a number of threads. Each task has an integrator of its
+own, so `threads = true` refuses the keyword `caches`. That refusal, and the one of a `threads`
+that is not `true` or `false`, is an `ArgumentError` before the first step.
+
+!!! warning "Functions that run in several tasks"
+    With `threads = true`, several tasks use the same functions of the problem, the same methods
+    of [`memberintegrator`](@ref), and the same `solver` and `initialguess` objects of the call at
+    the same time. None of them may write to shared data. The preconditioner `P` of
+    `GMRES(; preconditioner = P)` does: the tasks share it, and a solve writes to it.
+
+With `threads = true`, the solution, the `retcode`, the `stats` and the record of each member equal
+those of the serial run, unless an option starts a solve from the state that an earlier solve
+left, such as `initialguess = NoInitialGuess()` or
+`solver = Newton(; reuse = k, keep_factor = true)`. The serial run carries that state from one
+member to the next, so the solutions then agree within the solver's tolerance, and the `stats` may
+differ. The order of the warnings of different members is not fixed. A task stops at its first
+member that throws, in the vector field or by `on_failure = :error`. The call waits until every
+task has ended, and then throws the exception of the failed member with the lowest number; its
+cause in the exception stack is the `TaskFailedException` with the backtrace of the task.
 
 An ensemble takes no callback, and its members share one problem type and the axes of the
 initial state; anything else raises an `ArgumentError` before the first step of any member. The
 members also share the method, the caches and the solver of the first member:
-`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run once, for
-the first member. So none of them may depend on member data, such as a parameter or an initial
-state: the method that `initmethod` returns, its caches, and the solver with its options are the
-first member's for every member.
+`initmethod`, `CacheDict`, `default_solver` and, for a solver, `default_options` run only for
+the first member, whatever the number of tasks. So none of them may depend on member data, such as
+a parameter or an initial state: the method that `initmethod` returns, its caches, and the solver
+with its options are the first member's for every member.
 """
 function integrate(problem::AbstractProblem, method::GeometricMethod; kwargs...)
     solve!(init(problem, method; kwargs...))
 end
 
 function integrate(problems::EnsembleProblem, integratormethod::GeometricMethod;
-        on_failure = :warn, record = nothing, callback = nothing, kwargs...)
+        on_failure = :warn, record = nothing, callback = nothing, threads = false, kwargs...)
     check_on_failure(on_failure)
     callback === nothing ||
         throw(ArgumentError("callback is refused: an ensemble takes no callback"))
+    threads isa Bool ||
+        throw(ArgumentError("threads = $(repr(threads)) is refused: it takes true or false"))
+    threads && haskey(kwargs, :caches) &&
+        throw(ArgumentError("caches is refused: with threads = true each task of an ensemble " *
+                            "builds its own caches"))
     # each member's problem is built once: `EnsembleProblem` builds it at each access
     members = collect(problems)
     check_members(members)
 
     solutions = Solution(problems)
-    int = GeometricIntegrator(first(members), integratormethod; kwargs...)
+    build() = GeometricIntegrator(first(members), integratormethod; kwargs...)
+    int = build()
     check_member_records(record, solutions, int)
 
-    for (i, (member, solution)) in enumerate(zip(members, solutions))
-        solve!(init(solution, memberintegrator(int, member); on_failure,
-            record = record === nothing ? nothing : record[i]))
+    if threads
+        ntasks = min(Threads.nthreads(), length(members))
+        integrate_tasks!(solutions, members, int, build, ntasks; on_failure, record)
+    else
+        integrate_members!(solutions, members, int, eachindex(members); on_failure, record)
     end
 
     return solutions
+end
+
+# Integrates the members `indices` one after another on the views of `int`, up to the first one
+# that throws.
+function integrate_members!(solutions, members, int, indices; on_failure, record)
+    for i in indices
+        solve!(init(solutions[i], memberintegrator(int, members[i]); on_failure,
+            record = record === nothing ? nothing : record[i]))
+    end
+    return nothing
+end
+
+# Integrates the members in `ntasks` tasks, `1 ≤ ntasks ≤ length(members)`, each on a contiguous
+# chunk of nearly equal length. The first task uses `int`, and each other task an integrator of its
+# own from `build()`. Every task ends before the exception of the first failed one is thrown. The
+# chunks are in the order of the members and each stops at its first failure, so that exception is
+# the one of the failed member with the lowest number.
+function integrate_tasks!(solutions, members, int, build, ntasks; on_failure, record)
+    n = length(members)
+    tasks = map(1:ntasks) do k
+        chunk = ((k - 1) * n ÷ ntasks + 1):(k * n ÷ ntasks)
+        Threads.@spawn integrate_members!(
+            solutions, members, k == 1 ? int : build(), chunk; on_failure, record)
+    end
+    foreach(task -> wait(task; throw = false), tasks)
+    failed = findfirst(istaskfailed, tasks)
+    failed === nothing && return nothing
+    # a `throw` inside the `catch` keeps the `TaskFailedException`, which shows the backtrace of
+    # the task, as the cause of the member's own exception
+    try
+        wait(tasks[failed])
+    catch
+        throw(last(current_exceptions(tasks[failed])).exception)
+    end
 end
 
 # The record of an ensemble is `nothing` or a vector with an entry per member, each one the record
@@ -307,7 +374,10 @@ end
 The integrator of one member of an ensemble: the view of `int`, the integrator that
 `integrate(ensemble, method)` builds from the first member, that integrates the problem `member`.
 The ensemble calls it once per member, in the order of the members, after it checks the members,
-and integrates the member with the integrator that it returns.
+and integrates the member with the integrator that it returns. With `threads = true`, the ensemble
+builds one integrator per task, `int` is that of the member's task, several tasks call
+`memberintegrator` at the same time, and the order of the calls is that of the members only within
+a task.
 
 The method for a `GeometricIntegrator` returns a `GeometricIntegrator` with the problem `member`
 and the method, the caches, the solver and the initial guess of `int`, shared and not copied.
@@ -322,8 +392,9 @@ function memberintegrator(int::GeometricIntegrator, member)
     GeometricIntegrator(member, method(int), caches(int), solver(int), iguess(int))
 end
 
-# The members of an ensemble share one integrator, and so its caches and the type of its solver:
-# each member has the first member's problem type and the axes of its initial state.
+# The members of an ensemble, or of one of its tasks, share one integrator, and so its caches and
+# the type of its solver, and every integrator is built from the first member: each member has the
+# first member's problem type and the axes of its initial state.
 function check_members(members::AbstractVector)
     member₁ = first(members)
     axes₁ = map(axes, initial_conditions(member₁))

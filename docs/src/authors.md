@@ -104,7 +104,10 @@ integrates each member with the view that `memberintegrator(int, member)` return
 `GeometricIntegrator` shares the method, the caches, the solver and the initial guess of the
 integrator, and carries the member's problem. An integrator type that is no `GeometricIntegrator`,
 such as an integrator that wraps a sub-integrator, adds a method of `memberintegrator` for its type;
-without one, an ensemble raises a `MethodError` of `memberintegrator`.
+without one, an ensemble raises a `MethodError` of `memberintegrator`. With `threads = true`, the
+ensemble builds one integrator per task, each from the first member, and calls `memberintegrator`
+from several tasks at the same time, so a method of it must not write to shared data. The order of
+the calls is that of the members only within a task.
 
 A run of an `AbstractGeometricIntegrator` whose first step is 1 calls `reset!(int)` once, after
 it checks its arguments and builds the solution step, before its first step, so that a run that
