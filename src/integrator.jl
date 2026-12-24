@@ -260,11 +260,13 @@ that is not `true` or `false`, is an `ArgumentError` before the first step.
     `GMRES(; preconditioner = P)` does: the tasks share it, and a solve writes to it.
 
 With `threads = true`, the solution, the `retcode`, the `stats` and the record of each member equal
-those of the serial run, unless an option starts a solve from the state that an earlier solve
-left, such as `initialguess = NoInitialGuess()` or
-`solver = Newton(; reuse = k, keep_factor = true)`. The serial run carries that state from one
-member to the next, so the solutions then agree within the solver's tolerance, and the `stats` may
-differ. The order of the warnings of different members is not fixed. A task stops at its first
+those of the serial run, unless a solve starts from the state that an earlier solve left, as with
+`initialguess = NoInitialGuess()`, which is the generic `default_iguess`, or with
+`solver = Newton(; reuse = k, keep_factor = true)`. A run carries that state from one member to
+the next, the threaded one only within a task. The solutions then agree within the solver's
+tolerance as long as no member fails, and the `stats` may differ. With `NoInitialGuess()`, a `NaN`
+that a failed member leaves can make the next members of the serial run, or of the task, fail
+too. The order of the warnings of different members is not fixed. A task stops at its first
 member that throws, in the vector field or by `on_failure = :error`. The call waits until every
 task has ended, and then throws the exception of the failed member with the lowest number; its
 cause in the exception stack is the `TaskFailedException` with the backtrace of the task.

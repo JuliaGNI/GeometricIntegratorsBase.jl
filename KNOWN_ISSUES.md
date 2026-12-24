@@ -190,3 +190,23 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   of every periodic wrap, so it is not part of the change that found the loop.
 - **kind:** defect
 - **found:** 2026-12-05, in the review of PR #72
+
+### K22 · With `NoInitialGuess()`, a failed member of an ensemble can make the later members fail at their first step — open
+
+- **location:** `src/integrator.jl` `function integrate_members!(`
+- **evidence:**
+
+  The members of a serial ensemble, and those of one task with `threads = true`, share the solver
+  vector, which `reset!` does not clear. `NoInitialGuess()` starts a solve from what the vector
+  holds, which can be the `NaN` of a member that failed:
+
+  ```julia
+  v(v̇, t, q, params) = (v̇[1] = t > params.a ? NaN : -q[1]; nothing)
+  ens = ODEEnsemble(v, (0.0, 1.0), 0.1, [1.0]; parameters = [(a = a,) for a in (9.0, 0.22, 9.0, 9.0)])
+  sols = integrate(ens, ImplicitMidpoint(); initialguess = NoInitialGuess())
+  [sols[i].stats.naccept for i in 1:4]   # [10, 2, 0, 0]; each member alone gives [10, 2, 10, 10]
+  ```
+
+  `HermiteExtrapolation()`, the default of the implicit methods here, gives `[10, 2, 10, 10]`.
+- **kind:** defect
+- **found:** 2026-12-24
