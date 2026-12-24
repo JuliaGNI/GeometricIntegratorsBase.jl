@@ -9,6 +9,13 @@ so that a compat-only bump can be told apart from an interface change.
 
 ## [Unreleased]
 
+### Compatibility
+
+* GeometricSolutions compat widens from `"0.7.4"` to `"0.7.4, 0.8"`. The one breaking change of
+  GeometricSolutions 0.8, the removal of the type parameter `N` of `TimeSeries`, does not reach this
+  package: it reads the number of steps through `ntime` and names no `TimeSeries` type anywhere. A
+  compat-only change; no behaviour, signature or result changes.
+
 ### Tests
 
 * Add `test/quality/explicit_imports.jl` running `ExplicitImports.test_explicit_imports` in the
