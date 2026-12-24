@@ -255,8 +255,8 @@ that is not `true` or `false`, is an `ArgumentError` before the first step.
 
 !!! warning "Functions that run in several tasks"
     With `threads = true`, several tasks use the same functions of the problem, the same methods
-    of [`memberintegrator`](@ref), and the same `solver` and `initialguess` objects of the call at
-    the same time. None of them may write to shared data. The preconditioner `P` of
+    of [`memberintegrator`](@ref), and the same `method`, `solver` and `initialguess` objects of
+    the call at the same time. None of them may write to shared data. The preconditioner `P` of
     `GMRES(; preconditioner = P)` does: the tasks share it, and a solve writes to it.
 
 With `threads = true`, the solution, the `retcode`, the `stats` and the record of each member equal

@@ -458,10 +458,13 @@ end
 
     @testset "A solve that starts from the state of the last one" begin
         # the solutions differ by round-off: the serial run carries the state between the members
-        kw = (; initialguess = GeometricIntegratorsBase.NoInitialGuess())
-        serial = integrate(ensy(7), ImplicitMidpoint(); kw...)
-        sols = integrate_tasks(ensy(7), ImplicitMidpoint(), 3; kw...)
-        @test all(i -> all(n -> isapprox(sols[i].q[n], serial[i].q[n]; rtol = 32eps()), 0:10), 1:7)
+        for kw in ((; initialguess = GeometricIntegratorsBase.NoInitialGuess()),
+            (; solver = GeometricSolvers.Newton(; reuse = 3, keep_factor = true)))
+            serial = integrate(ensy(7), ImplicitMidpoint(); kw...)
+            sols = integrate_tasks(ensy(7), ImplicitMidpoint(), 3; kw...)
+            @test all(
+                i -> all(n -> isapprox(sols[i].q[n], serial[i].q[n]; rtol = 32eps()), 0:10), 1:7)
+        end
     end
 
     @testset "The records" begin
