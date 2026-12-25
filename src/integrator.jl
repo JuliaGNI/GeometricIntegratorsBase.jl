@@ -450,12 +450,12 @@ function integrate_step!(sol, history, params, int::GeometricIntegrator)
 end
 
 """
-```julia
-internal_variables(::Integrator) = NamedTuple()
-```
-Returns a `NamedTuple` containing all internal variables of an integrator that
-shall be stored in an [`SolutionStep`](@ref). If there is no method for a
-specific integrator implemented an empty `NamedTuple()` is returned.
+    internal_variables(::GeometricIntegrator)
+
+Return a `NamedTuple` containing the internal variables of an integrator to
+store in a [`SolutionStep`](@ref). The default method returns an empty
+`NamedTuple()`. Note that `solutionstep` dispatches on
+`internal_variables(method(int), problem(int))`.
 """
 internal_variables(::GeometricIntegrator) = NamedTuple()
 internal_variables(::Nothing) = NamedTuple()

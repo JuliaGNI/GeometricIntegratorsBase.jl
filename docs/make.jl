@@ -16,7 +16,6 @@ links = InterLinks(
 makedocs(;
     sitename = "GeometricIntegratorsBase.jl",
     plugins = [links,],
-    warnonly = [:missing_docs],
     authors = "Michael Kraus <michael.kraus@ipp.mpg.de> and contributors",
     format = Documenter.HTML(;
         canonical = "https://JuliaGNI.github.io/GeometricIntegratorsBase.jl",
