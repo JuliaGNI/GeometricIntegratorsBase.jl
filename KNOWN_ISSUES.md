@@ -104,12 +104,13 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
 
 ### K10 · `CacheDict.caches`, the store of the data types other than the working type, has the abstract value type `Cache` — open, by decision
 
-- **location:** `src/cache.jl:49`
+- **location:** `src/cache.jl` `caches::Dict{DataType, Cache}`
 - **evidence:**
 
   `CacheDict` holds the cache of `datatype(problem)` in the field `cache`, of its concrete type,
   and the cache of every other data type, such as the dual type of the default Jacobian, in
-  `caches`, a `Dict{DataType, Cache}` keyed by the type (`src/cache.jl:45-56`). `getindex` fills
+  `caches`, a `Dict{DataType, Cache}` keyed by the type (`src/cache.jl`
+  `struct CacheDict{PT, MT, CT <: Cache}`). `getindex` fills
   an entry of `caches` on its first lookup with `Cache{ST}(problem, method)` and reads it back as
   a `Cache`; such a read is concrete only through the typeassert
   `::CacheType(ST, problem, method)`, whose type is computed from the arguments, and
@@ -189,3 +190,23 @@ when its fix merges, and the CHANGELOG entry of the fix names its ID.
   of every periodic wrap, so it is not part of the change that found the loop.
 - **kind:** defect
 - **found:** 2026-12-05, in the review of PR #72
+
+### K22 · With `NoInitialGuess()`, a failed member of an ensemble can make the later members fail at their first step — open
+
+- **location:** `src/integrator.jl` `function integrate_members!(`
+- **evidence:**
+
+  The members of a serial ensemble, and those of one task with `threads = true`, share the solver
+  vector, which `reset!` does not clear. `NoInitialGuess()` starts a solve from what the vector
+  holds, which can be the `NaN` of a member that failed:
+
+  ```julia
+  v(v̇, t, q, params) = (v̇[1] = t > params.a ? NaN : -q[1]; nothing)
+  ens = ODEEnsemble(v, (0.0, 1.0), 0.1, [1.0]; parameters = [(a = a,) for a in (9.0, 0.22, 9.0, 9.0)])
+  sols = integrate(ens, ImplicitMidpoint(); initialguess = NoInitialGuess())
+  [sols[i].stats.naccept for i in 1:4]   # [10, 2, 0, 0]; each member alone gives [10, 2, 10, 10]
+  ```
+
+  `HermiteExtrapolation()`, the default of the implicit methods here, gives `[10, 2, 10, 10]`.
+- **kind:** defect
+- **found:** 2026-12-24

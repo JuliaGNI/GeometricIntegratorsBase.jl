@@ -40,7 +40,8 @@ type, such as the dual type of a Jacobian by automatic differentiation, is built
 lookup and held in the field `caches`, a `Dict{DataType, Cache}` keyed by the type alone.
 
 One integrator, and so one `CacheDict`, serves one task at a time: a run on another thread
-reads the same caches and adds no entry.
+reads the same caches and adds no entry. An ensemble with `threads = true` builds one integrator,
+and so one `CacheDict`, per task.
 """
 struct CacheDict{PT, MT, CT <: Cache}
     problem::PT
