@@ -28,7 +28,7 @@ where
 * `x`:  extrapolated solution value $x(t)$
 * `ẋ`:  extrapolated vector field value $ẋ(t)$
 * `v`:  function to compute vector field with signature `v(ẋ,t,x)`
-* `problem`: [`ODEProblem`](@ref) whose vector field to use
+* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem) whose vector field to use
 
 See [`NormalizedHermiteExtrapolation`](@ref) for a version of this
 extrapolation that is normalised to the interval ``[0,1]``.

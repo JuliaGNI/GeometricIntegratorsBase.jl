@@ -1,8 +1,6 @@
 using Documenter
 using DocumenterInterLinks
 using GeometricIntegratorsBase
-using GeometricEquations
-using GeometricSolutions
 
 DocMeta.setdocmeta!(GeometricIntegratorsBase, :DocTestSetup,
     :(using GeometricIntegratorsBase); recursive = true)
@@ -11,14 +9,13 @@ cp(normpath(@__FILE__, "../../CHANGELOG.md"), normpath(@__FILE__, "../src/releas
 
 links = InterLinks(
     "GeometricEquations" => "https://JuliaGNI.github.io/GeometricEquations.jl/stable/",
+    "GeometricSolutions" => "https://JuliaGNI.github.io/GeometricSolutions.jl/stable/"
 )
 
 makedocs(;
     sitename = "GeometricIntegratorsBase.jl",
     plugins = [links,],
-    warnonly = Documenter.except(:autodocs_block, :cross_references, :docs_block, :doctest,
-        :eval_block, :example_block, :footnote, :linkcheck_remotes,
-        :linkcheck, :meta_block, :parse_error, :setup_block),
+    warnonly = [:missing_docs],
     authors = "Michael Kraus <michael.kraus@ipp.mpg.de> and contributors",
     format = Documenter.HTML(;
         canonical = "https://JuliaGNI.github.io/GeometricIntegratorsBase.jl",
@@ -40,9 +37,7 @@ makedocs(;
         "Release Notes" => "releasenotes.md"
     ],
     modules = [
-        GeometricIntegratorsBase,
-        GeometricEquations,
-        GeometricSolutions
+        GeometricIntegratorsBase
     ]
 )
 

@@ -3,34 +3,6 @@
 What is known to be wrong in GeometricIntegratorsBase and is not fixed. An entry leaves this file
 when its fix merges, and the CHANGELOG entry of the fix names its ID.
 
-### K1 · The manual re-renders its dependencies' docstrings — open
-
-- **location:** `docs/src/deps/equations.md`
-- **evidence:**
-
-  `docs/src/deps/equations.md` and `deps/problems.md` render 34 GeometricEquations docstrings each,
-  through explicit `@docs` blocks. GeometricEquations links within itself using plain `@ref`, which is
-  correct in its own manual and dangling in this one — so **any upstream release that documents a
-  newly referenced symbol breaks this build with no commit here**, and it breaks on `main` rather
-  than on a pull request, because the pull request resolves the old version and the merge the new one.
-  That is what cost the 0.6.5 manual.
-
-  `docs/src/deps/solutions.md` renders the GeometricSolutions docstrings the same way, through
-  `@autodocs Modules = [GeometricSolutions]`, which does not reach a submodule. The
-  `GeometricSolution` docstring of GeometricSolutions 0.7.4 links to its submodule `ReturnCode`,
-  so that release broke the build in the same way; the page renders `GeometricSolutions.ReturnCode`
-  in a `@docs` block of its own.
-
-  The fix is not a change of link syntax. `@extref` resolves a link written in *this* manual's own
-  prose; it cannot reach inside an upstream docstring that an `@docs` block has rendered here. So
-  removing the failure class means dropping those `@docs` blocks and linking out to the dependency's
-  published manual instead — which is what the `InterLinks` plugin in `docs/make.jl` is already
-  configured for, and what GeometricSolutions' own docstrings already do from the other side. That is
-  a decision about what this manual should contain rather than a build fix, which is why it was not
-  folded in alongside the fix above.
-- **kind:** docs
-- **found:** 2026-09-02
-
 ### K2 · No method declares its full property set, so `isAbstractMethod` is `false` for all of them — open
 
 - **location:** —

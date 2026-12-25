@@ -21,7 +21,7 @@ where
 * `t₁`: final   time
 * `x₀`: initial value $x_0 = x(t_0)$
 * `x₁`: final   value $x_1 = x(t_1)$
-* `problem`: [`ODEProblem`](@ref) whose solution to extrapolate
+* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem) whose solution to extrapolate
 * `s`:  number of interpolations (order $p=s+1$)
 
 """

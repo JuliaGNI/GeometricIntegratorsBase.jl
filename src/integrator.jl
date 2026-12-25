@@ -16,7 +16,7 @@ GeometricIntegrator
 
 Collects all data structures needed by an integrator:
 
-* `problem`: [`EquationProblem`](@ref) to solve
+* `problem`: [`EquationProblem`](@extref GeometricEquations.EquationProblem) to solve
 * `method`: integration method
 * `caches`: temporary data structures needed by method
 * `solver`: the `GeometricSolvers.NonlinearSolver` of a method that solves a nonlinear system,

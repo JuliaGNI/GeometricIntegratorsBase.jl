@@ -1,7 +1,7 @@
 @doc raw"""
 Midpoint extrapolation method with arbitrary order p.
 
-For an [`ODEProblem`](@ref), this solves the ordinary differential equation
+For an [`ODEProblem`](@extref GeometricEquations.ODEProblem), this solves the ordinary differential equation
 
 ```math
 \begin{aligned}
@@ -25,7 +25,7 @@ where
 * `s`:  number of interpolations (order $p=2s+2$)
 
 
-For a [`PODEProblem`](@ref) or [`HODEProblem`](@ref),
+For a [`PODEProblem`](@extref GeometricEquations.PODEProblem) or [`HODEProblem`](@extref GeometricEquations.HODEProblem),
 this solves the partitioned ordinary differential equation
 
 ```math
@@ -55,7 +55,7 @@ where
 * `s`:  number of interpolations (order $p=2s+2$)
 
 
-Similarly, for a [`IODEProblem`](@ref) or [`LODEProblem`](@ref),
+Similarly, for a [`IODEProblem`](@extref GeometricEquations.IODEProblem) or [`LODEProblem`](@extref GeometricEquations.LODEProblem),
 this solves the explicit dynamical equation
 
 ```math
