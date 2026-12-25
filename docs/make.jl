@@ -1,8 +1,6 @@
 using Documenter
 using DocumenterInterLinks
 using GeometricIntegratorsBase
-using GeometricEquations
-using GeometricSolutions
 
 DocMeta.setdocmeta!(GeometricIntegratorsBase, :DocTestSetup,
     :(using GeometricIntegratorsBase); recursive = true)
@@ -11,6 +9,7 @@ cp(normpath(@__FILE__, "../../CHANGELOG.md"), normpath(@__FILE__, "../src/releas
 
 links = InterLinks(
     "GeometricEquations" => "https://JuliaGNI.github.io/GeometricEquations.jl/stable/",
+    "GeometricSolutions" => "https://JuliaGNI.github.io/GeometricSolutions.jl/stable/"
 )
 
 makedocs(;
@@ -40,9 +39,7 @@ makedocs(;
         "Release Notes" => "releasenotes.md"
     ],
     modules = [
-        GeometricIntegratorsBase,
-        GeometricEquations,
-        GeometricSolutions
+        GeometricIntegratorsBase
     ]
 )
 

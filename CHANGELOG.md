@@ -7,6 +7,20 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## [Unreleased]
+
+### Documentation
+
+* The "Dependencies" pages ("Equations", "Problems" and "Solutions") link to the published
+  manuals of GeometricEquations and GeometricSolutions via `DocumenterInterLinks` (`@extref`)
+  instead of rendering their docstrings with `@docs` and `@autodocs` blocks. The manual build
+  adds GeometricSolutions to `InterLinks` and removes both upstream packages from `modules`, so
+  the GeometricIntegratorsBase manual no longer parses or duplicates upstream docstrings and
+  remains decoupled from docstring changes upstream. Docstrings in this package that reference
+  `GeometricEquations` types use `@extref` links accordingly. No API, signature or runtime
+  behaviour changes.
+
+
 ## 0.8.5
 
 ### Compatibility
