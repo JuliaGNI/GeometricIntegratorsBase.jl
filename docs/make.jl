@@ -8,6 +8,7 @@ DocMeta.setdocmeta!(GeometricIntegratorsBase, :DocTestSetup,
 cp(normpath(@__FILE__, "../../CHANGELOG.md"), normpath(@__FILE__, "../src/releasenotes.md"); force = true)
 
 links = InterLinks(
+    "GeometricBase" => "https://JuliaGNI.github.io/GeometricBase.jl/stable/",
     "GeometricEquations" => "https://JuliaGNI.github.io/GeometricEquations.jl/stable/",
     "GeometricSolutions" => "https://JuliaGNI.github.io/GeometricSolutions.jl/stable/"
 )

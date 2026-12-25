@@ -241,7 +241,7 @@ parameters(solstep::SolutionStep) = solstep.parameters
 """
     state(solstep::SolutionStep, i::Int)
 
-Return a [`State`](@ref) with the state at time step `i`, where `i=0` is the current
+Return a [`State`](@extref GeometricBase.State) with the state at time step `i`, where `i=0` is the current
 time step, `i=1` is the previous time step, etc.
 """
 state(solstep::SolutionStep, i::Int) = state(solstep)[i]

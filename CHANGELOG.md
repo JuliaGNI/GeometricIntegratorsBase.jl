@@ -20,6 +20,14 @@ so that a compat-only bump can be told apart from an interface change.
   remains decoupled from docstring changes upstream. Docstrings in this package that reference
   `GeometricEquations` types use `@extref` links accordingly. No API, signature or runtime
   behaviour changes.
+* The "Writing an Integrator" page renders the core docstrings (`GeometricMethod`,
+  `ProjectionMethod`, `GeometricIntegrator`, `CacheDict`, `default_extrapolation`,
+  `internal_variables(::GeometricIntegrator)`,
+  `GeometricBase.interface_violations(::GeometricMethod)`, and `SolutionStep` with its methods),
+  resolving all missing-docstring warnings in the manual and publishing these bindings in
+  `objects.inv` for downstream `DocumenterInterLinks` (`@extref`) links. The manual build adds
+  `GeometricBase` to `InterLinks` so `state(::SolutionStep, ::Int)` cross-references
+  `GeometricBase.State` via `@extref`. No API, signature or runtime behaviour changes.
 
 
 ## 0.8.5
