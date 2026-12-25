@@ -7,6 +7,7 @@ if "core" in GROUPS
     @safetestset "ExplicitImports" include("quality/explicit_imports.jl")
     @safetestset "Interface" include("integration/interface.jl")
     @safetestset "Method" include("method.jl")
+    @safetestset "Discrete gradient" include("discrete_gradient.jl")
     @safetestset "Integrator cache" include("cache.jl")
     @safetestset "Solution step" include("solutionstep.jl")
     @safetestset "Solvers" include("solvers.jl")
