@@ -119,6 +119,10 @@ export NoProjection, projection
 
 include("projection.jl")
 
+export AbstractDiscreteGradient, discrete_gradient!
+
+include("discrete_gradient.jl")
+
 export ExplicitEuler, ImplicitEuler
 export SymplecticEulerMethod, SymplecticEulerA, SymplecticEulerB
 export ImplicitMidpoint, CrankNicolson
