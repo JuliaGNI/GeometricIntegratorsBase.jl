@@ -7,7 +7,15 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
-## [Unreleased]
+## 0.8.6
+
+### New Features
+
+* **Add `AbstractDiscreteGradient` and `discrete_gradient!` for discrete-gradient integrators.**
+  `GeometricIntegratorsBase` now defines and exports the abstract supertype
+  `AbstractDiscreteGradient` and the generic function `discrete_gradient!`, with no added package
+  dependencies, so downstream packages can share one discrete-gradient interface and extend it with
+  concrete discrete-gradient rules.
 
 ### Documentation
 
@@ -20,6 +28,16 @@ so that a compat-only bump can be told apart from an interface change.
   remains decoupled from docstring changes upstream. Docstrings in this package that reference
   `GeometricEquations` types use `@extref` links accordingly. No API, signature or runtime
   behaviour changes.
+* **Render the core integrator and `SolutionStep` docstrings in the "Writing an Integrator" page
+  and enforce missing-docstring checks.** The manual now includes `GeometricMethod`,
+  `ProjectionMethod`, `GeometricIntegrator`, `CacheDict`, `default_extrapolation`,
+  `internal_variables(::GeometricIntegrator)`,
+  `GeometricBase.interface_violations(::GeometricMethod)`, and `SolutionStep` with its methods,
+  resolving all missing-docstring warnings and publishing those bindings in `objects.inv` for
+  downstream `DocumenterInterLinks` (`@extref`) links. The manual build adds `GeometricBase` to
+  `InterLinks` for `@extref GeometricBase.State` links and drops `warnonly = [:missing_docs]`,
+  while the `SolutionStep`, `current`, `previous`, `GeometricBase.reset!`, and `internal_variables`
+  docstrings match the current implementation; no API, signature, or runtime behaviour changes.
 
 
 ## 0.8.5
