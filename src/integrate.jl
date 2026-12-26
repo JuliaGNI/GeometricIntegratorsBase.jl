@@ -263,7 +263,7 @@ function IntegratorRun(sol::GeometricSolution, int::AbstractIntegrator, n₁::In
 end
 
 # The constructor of the run calls this method with a `solstep` whose type is known only at run
-# time (`KNOWN_ISSUES.md` K18). The method names every type parameter of the run, so that the
+# time (issue #111). The method names every type parameter of the run, so that the
 # call does not compute them from the arguments at each run.
 function new_run(sol::SolT, int::IntT, solstep::StepT, record::RecT, callback::CbT,
         n₁::Int, n₂::Int, on_failure::Symbol) where {SolT, IntT, StepT, RecT, CbT}
