@@ -813,7 +813,7 @@ end
 nop(run, n, status) = nothing
 
 # `N` calls of `step!` on a run of the steps `1:N`. The loop runs behind a function barrier:
-# the type of the run that `init` returns is not inferred (`KNOWN_ISSUES.md` K18), and a call of
+# the type of the run that `init` returns is not inferred (issue #111), and a call of
 # `step!` that is dispatched at run time boxes the status that it returns.
 function step_n!(run, N)
     for _ in 1:N
