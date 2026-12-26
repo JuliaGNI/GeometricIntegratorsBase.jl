@@ -46,6 +46,16 @@ withoutsolver), as the last of the parameters `(sol, params, withoutsolver(int))
 type of the solver does not contain itself. Every `residual!`, `components!` and `update!` that
 dispatches on `GeometricIntegrator{<:M, <:P}` accepts the view unchanged.
 
+```@docs
+GeometricMethod
+ProjectionMethod
+GeometricIntegrator
+CacheDict
+default_extrapolation
+internal_variables(::GeometricIntegrator)
+GeometricIntegratorsBase.GeometricBase.interface_violations(::GeometricMethod)
+```
+
 ### The solver of a method
 
 `default_solver(method)` takes the method alone: a solver that depends on the method only is its
@@ -129,6 +139,14 @@ step!(::IntegratorRun)
 solve!(::IntegratorRun)
 memberintegrator
 reset!(::GeometricIntegrator)
+```
+
+## Solution steps
+
+```@autodocs
+Modules = [GeometricIntegratorsBase]
+Pages   = ["solutionstep.jl"]
+Order   = [:type, :function]
 ```
 
 ## The conformance test

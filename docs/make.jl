@@ -8,6 +8,7 @@ DocMeta.setdocmeta!(GeometricIntegratorsBase, :DocTestSetup,
 cp(normpath(@__FILE__, "../../CHANGELOG.md"), normpath(@__FILE__, "../src/releasenotes.md"); force = true)
 
 links = InterLinks(
+    "GeometricBase" => "https://JuliaGNI.github.io/GeometricBase.jl/stable/",
     "GeometricEquations" => "https://JuliaGNI.github.io/GeometricEquations.jl/stable/",
     "GeometricSolutions" => "https://JuliaGNI.github.io/GeometricSolutions.jl/stable/"
 )
@@ -15,7 +16,6 @@ links = InterLinks(
 makedocs(;
     sitename = "GeometricIntegratorsBase.jl",
     plugins = [links,],
-    warnonly = [:missing_docs],
     authors = "Michael Kraus <michael.kraus@ipp.mpg.de> and contributors",
     format = Documenter.HTML(;
         canonical = "https://JuliaGNI.github.io/GeometricIntegratorsBase.jl",

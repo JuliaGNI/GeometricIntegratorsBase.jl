@@ -2,36 +2,41 @@
 Holds the solution of a geometric equation at a single time step.
 
 It stores all the information that is passed from one time step to the next.
-This includes the current solution, the vectorfield of the equation, and solution
+This includes the current state, solution variables, vector fields, and state
 data from previous time steps.
 
 ## Type Parameters
 
-* `equationType`: type of the geometric equation
-* `solutionType`: type of the solution tuple
-* `vectorfieldType`: type of the vectorfield tuple
-* `historyType`: type of the history tuple
-* `internalType`: type of the internal variables tuple
-* `paramsType`: type of the parameters
+* `equationType <: GeometricEquation`: type of the geometric equation
 * `nHistory`: number of previous time steps to store
+* `stateType <: OffsetArray`: type of the `OffsetVector` of [`State`](@extref GeometricBase.State) objects
+* `solutionType <: OffsetArray`: type of the `OffsetVector` of solution `NamedTuple`s
+* `vectorfieldType <: OffsetArray`: type of the `OffsetVector` of vectorfield `NamedTuple`s
+* `internalType <: NamedTuple`: type of the internal variables tuple
+* `paramsType <: OptionalParameters`: type of the parameters
+* `currentType <: State`: type of the current state
+* `previousType <: State`: type of the previous history-state wrapper
 
 ## Fields
 
-* `solution`: a `NamedTuple` of `OffsetVector`s holding the solution of the current
-  and previous `nHistory` time steps. The indices of the `OffsetVector` are `0...nHistory`.
-  `solution[k][0]` is the current solution for variable `k`, `solution[k][1]` the solution
-  at the previous time step, and so on.
-* `vectorfield`: a `NamedTuple` of `OffsetVector`s holding the vector field of the
-  current and previous `nHistory` time steps.
-* `history`: a `NamedTuple` that provides convenient access to solution and vectorfield
-  of the current and previous time steps.
+* `state`: an `OffsetVector` (indexed `0:nHistory`) of [`State`](@extref GeometricBase.State)
+  objects holding the state of the current (`state[0]`) and previous `nHistory` time steps.
+* `solution`: an `OffsetVector` (indexed `0:nHistory`) of `NamedTuple`s holding the solution
+  of the current and previous `nHistory` time steps. `solution[0][k]` is the current solution
+  for variable `k`, `solution[1][k]` the solution at the previous time step, and so on.
+* `vectorfield`: an `OffsetVector` (indexed `0:nHistory`) of `NamedTuple`s holding the vector
+  field of the current and previous `nHistory` time steps, indexed time-first as
+  `vectorfield[0][k]`, `vectorfield[1][k]`, and so on.
 * `internal`: a `NamedTuple` for integrator-specific internal variables.
 * `parameters`: the parameters of the equation.
+* `current`: the current [`State`](@extref GeometricBase.State) (`state[0]`).
+* `previous`: a `HistoryState` wrapper around `state[1]` providing barred property access
+  (such as `solstep.q̄`, `solstep.t̄`).
 
 ## Constructors
 
 ```julia
-SolutionStep{equType}(ics::State, parameters::OptionalParameters; nhistory=1, internal=NamedTuple())
+SolutionStep{equType}(ics::State, parameters::OptionalParameters = NullParameters(); nhistory = 2, internal = NamedTuple())
 SolutionStep(problem::GeometricProblem; kwargs...)
 ```
 
@@ -241,7 +246,7 @@ parameters(solstep::SolutionStep) = solstep.parameters
 """
     state(solstep::SolutionStep, i::Int)
 
-Return a [`State`](@ref) with the state at time step `i`, where `i=0` is the current
+Return a [`State`](@extref GeometricBase.State) with the state at time step `i`, where `i=0` is the current
 time step, `i=1` is the previous time step, etc.
 """
 state(solstep::SolutionStep, i::Int) = state(solstep)[i]
@@ -265,12 +270,16 @@ vectorfield(solstep::SolutionStep, i::Int) = vectorfield(solstep)[i]
 # vectorfield(solstep::SolutionStep, i::Int) = vectorfield(state(solstep, i))
 
 """
-Returns a NamedTuple with the solution of the current time step.
+    current(solstep::SolutionStep)
+
+Return the [`State`](@extref GeometricBase.State) of the current time step (`state(solstep, 0)`).
 """
 current(solstep::SolutionStep) = solstep.current
 
 """
-Returns a NamedTuple with the solution of the previous time step.
+    previous(solstep::SolutionStep)
+
+Return the [`State`](@extref GeometricBase.State) of the previous time step (`state(solstep, 1)`).
 """
 previous(solstep::SolutionStep) = state(solstep, 1)
 
@@ -278,19 +287,19 @@ eachsolution(sol::SolutionStep) = 1:nhistory(sol)
 backwardhistory(sol::SolutionStep) = nhistory(sol):-1:1
 
 """
-    reset!(solstep::SolutionStep, Δt)
+    reset!(solstep::SolutionStep, t)
 
 Reset the solution step for the next time step by shifting the solution history
-backward and advancing the time by `Δt`.
+backward and setting the current time to `t`.
 
-This function moves the current solution to the previous time step position,
-the previous solution to the one before that, and so on. The time variable
-is incremented by `Δt`. This prepares the solution step for computing the
+This function moves the current state to the previous time step position,
+the previous state to the one before that, and so on, and assigns `t` to
+`current(solstep).t`. This prepares the solution step for computing the
 next time step.
 
 # Arguments
 - `solstep`: the solution step to reset
-- `Δt`: the time step size to advance
+- `t`: the time of the next time step
 """
 function GeometricBase.reset!(solstep::SolutionStep, t)
     for i in backwardhistory(solstep)
