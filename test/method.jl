@@ -262,3 +262,51 @@ end
         @test isempty(GeometricBase.interface_violations(m))
     end
 end
+
+struct TestPoissonMethod <: GeometricMethod end
+function GeometricIntegratorsBase.ispoissonmethod(
+        ::Union{TestPoissonMethod, Type{<:TestPoissonMethod}})
+    true
+end
+
+struct TestMetriplecticMethod <: GeometricMethod end
+function GeometricIntegratorsBase.ismetriplecticmethod(
+        ::Union{TestMetriplecticMethod, Type{<:TestMetriplecticMethod}})
+    true
+end
+
+@testset "Poisson and metriplectic method traits" begin
+    @test :ispoissonmethod in names(GeometricIntegratorsBase)
+    @test :ismetriplecticmethod in names(GeometricIntegratorsBase)
+    @test Docs.hasdoc(GeometricIntegratorsBase, :ispoissonmethod)
+    @test Docs.hasdoc(GeometricIntegratorsBase, :ismetriplecticmethod)
+
+    @test ispoissonmethod(TestMethod) === false
+    @test ispoissonmethod(TestMethod()) === false
+    @test ismetriplecticmethod(TestMethod) === false
+    @test ismetriplecticmethod(TestMethod()) === false
+
+    for m in (ExplicitEuler(), ImplicitEuler(), ImplicitMidpoint(), CrankNicolson(),
+        SymplecticEulerA(), SymplecticEulerB(), NoProjection())
+        @test ispoissonmethod(m) === false
+        @test ispoissonmethod(typeof(m)) === false
+        @test ismetriplecticmethod(m) === false
+        @test ismetriplecticmethod(typeof(m)) === false
+    end
+
+    @test ispoissonmethod(TestPoissonMethod) === true
+    @test ispoissonmethod(TestPoissonMethod()) === true
+    @test ismetriplecticmethod(TestPoissonMethod) === false
+    @test ismetriplecticmethod(TestPoissonMethod()) === false
+    @test isempty(GeometricBase.interface_violations(TestPoissonMethod()))
+
+    @test ismetriplecticmethod(TestMetriplecticMethod) === true
+    @test ismetriplecticmethod(TestMetriplecticMethod()) === true
+    @test ispoissonmethod(TestMetriplecticMethod) === false
+    @test ispoissonmethod(TestMetriplecticMethod()) === false
+    @test isempty(GeometricBase.interface_violations(TestMetriplecticMethod()))
+
+    @test length(GeometricIntegratorsBase.METHOD_FAMILIES) == 12
+    @test all(p -> p.second !== ispoissonmethod && p.second !== ismetriplecticmethod,
+        GeometricIntegratorsBase.METHOD_FAMILIES)
+end

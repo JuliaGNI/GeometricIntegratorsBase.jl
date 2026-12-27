@@ -52,6 +52,8 @@ ProjectionMethod
 GeometricIntegrator
 CacheDict
 default_extrapolation
+ispoissonmethod
+ismetriplecticmethod
 internal_variables(::GeometricIntegrator)
 GeometricIntegratorsBase.GeometricBase.interface_violations(::GeometricMethod)
 ```

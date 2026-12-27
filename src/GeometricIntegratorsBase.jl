@@ -65,6 +65,11 @@ const ProblemODE{DT, TT} = Union{ODEProblem{DT, TT}, SubstepProblem{DT, TT}}
 const ProblemIODE{DT, TT} = Union{IODEProblem{DT, TT}, LODEProblem{DT, TT}}
 const ProblemPODE{DT, TT} = Union{PODEProblem{DT, TT}, HODEProblem{DT, TT}}
 
+# Single-variable problem types that support ODE-style extrapolation and initial-guess vector
+# fields. `ProblemODE` stays narrow for built-in ODE integrators.
+const ExtrapolationProblemODE = Union{
+    AbstractProblemODE, SODEProblem, PoissonODEProblem, MetriplecticODEProblem}
+
 export update!, reset!
 export State
 
@@ -93,6 +98,7 @@ export isexplicit, isimplicit, issymmetric, issymplectic, isenergypreserving,
        isstifflyaccurate
 export isodemethod, ispodemethod, ishodemethod, isiodemethod, islodemethod, issodemethod
 export isdaemethod, ispdaemethod, ishdaemethod, isidaemethod, isldaemethod
+export ispoissonmethod, ismetriplecticmethod
 
 include("method.jl")
 

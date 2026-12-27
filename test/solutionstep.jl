@@ -966,3 +966,92 @@ end
     @test Base.ispublic(GeometricIntegratorsBase, :solutionstep)
     @test !Base.isexported(GeometricIntegratorsBase, :solutionstep)
 end
+
+struct DummyStepMethod <: GeometricMethod end
+struct DummyStepDELEMethod <: GeometricIntegratorsBase.DELEMethod end
+
+@testset "Poisson, metriplectic, and DELE vectorfield computation" begin
+    S = [0.0 1.0; -1.0 0.0]
+    G = [-0.4 0.0; 0.0 -0.4]
+    H(t, q, p) = (p.k * q[1]^2 + q[2]^2 / p.m) / 2
+    ∇H(g, t, q, p) = (g[1] = p.k * q[1]; g[2] = q[2] / p.m; nothing)
+    Ent(t, q, p) = (q[1]^2 + q[2]^2) / 2
+    ∇S(g, t, q, p) = (g[1] = q[1]; g[2] = q[2]; nothing)
+    pars = (k = 0.7, m = 1.3)
+    q_init = [0.5, 0.3]
+
+    p_with = PoissonODEProblem(S, H, (0.0, 1.0), 0.1, q_init; ∇H, parameters = pars)
+    p_noig = PoissonODEProblem(
+        S, H, (0.0, 1.0), 0.1, q_init; v̄ = nothing, parameters = pars)
+    m_with = MetriplecticODEProblem(
+        S, G, H, Ent, (0.0, 1.0), 0.1, q_init; ∇H, ∇S, parameters = pars)
+    m_noig = MetriplecticODEProblem(
+        S, G, H, Ent, (0.0, 1.0), 0.1, q_init; v̄ = nothing, parameters = pars)
+
+    @test typeof(SolutionStep(p_noig)) <: SolutionStep{PoissonODE}
+    @test typeof(SolutionStep(m_noig)) <: SolutionStep{MetriplecticODE}
+    @test hasinitialguess(p_with) && !hasinitialguess(p_noig)
+    @test hasinitialguess(m_with) && !hasinitialguess(m_noig)
+
+    # initialize! on !hasinitialguess problems clears non-zero and NaN sentinels in q̇
+    for prob in (p_noig, m_noig), extrap in (MidpointExtrapolation(), EulerExtrapolation())
+
+        solstep = SolutionStep(prob; nhistory = 2)
+        state(solstep, 1).q̇ .= [7.0, -3.0]
+        state(solstep, 2).q̇ .= [NaN, -Inf]
+        GeometricIntegratorsBase.initialize!(solstep, prob, extrap)
+        for i in 1:2
+            @test state(solstep, i).q == q_init
+            @test all(iszero, state(solstep, i).q̇)
+        end
+    end
+
+    # solutionstep on !hasinitialguess problems succeeds and zero-fills q̇ at step 0 and history
+    for prob in (p_noig, m_noig)
+        int = GeometricIntegrator(prob, DummyStepMethod())
+        init_state = State(TimeVariable(0.0),
+            (q = StateVariable(copy(q_init)), q̇ = VectorfieldVariable([NaN, 5.0])))
+        solstep = GeometricIntegratorsBase.solutionstep(int, init_state)
+        @test solstep.q == q_init
+        @test all(iszero, state(solstep, 0).q̇)
+        @test all(iszero, state(solstep, 1).q̇)
+        @test all(iszero, state(solstep, 2).q̇)
+    end
+
+    # solutionstep on hasinitialguess problems computes the non-zero vector field
+    for (prob, expected_v) in (
+        (p_with, [q_init[2] / pars.m, -pars.k * q_init[1]]),
+        (m_with,
+        [q_init[2] / pars.m - 0.4 * q_init[1], -pars.k * q_init[1] - 0.4 * q_init[2]]))
+        int = GeometricIntegrator(prob, DummyStepMethod())
+        init_state = State(TimeVariable(0.0),
+            (q = StateVariable(copy(q_init)), q̇ = VectorfieldVariable([NaN, NaN])))
+        solstep = GeometricIntegratorsBase.solutionstep(int, init_state)
+        @test isapprox(solstep.q̇, expected_v; rtol = 8 * eps(Float64))
+    end
+
+    # DELEProblem has hasinitialguess == false yet populates q̇ via finite difference
+    dele = deleproblem_midpoint()
+    @test !hasinitialguess(dele)
+    expected_dele_q̇ = (initial_conditions(dele).q .- initial_conditions(dele).q̄) ./
+                      timestep(dele)
+    @test !all(iszero, expected_dele_q̇)
+
+    dele_solstep = SolutionStep(dele)
+    state(dele_solstep, 0).q̇ .= [NaN]
+    GeometricIntegratorsBase._compute_vectorfields!(state(dele_solstep, 0), dele)
+    @test isapprox(state(dele_solstep, 0).q̇, expected_dele_q̇; rtol = 8 * eps(Float64))
+
+    dele_int = GeometricIntegrator(dele, DummyStepDELEMethod())
+    dele_step = GeometricIntegratorsBase.solutionstep(dele_int, initialstate(dele))
+    @test isapprox(state(dele_step, 0).q̇, expected_dele_q̇; rtol = 8 * eps(Float64))
+
+    # _compute_vectorfields! allocates zero bytes on both branches and on DELEProblem
+    p_with_v = PoissonODEProblem(S, H, (0.0, 1.0), 0.1, q_init;
+        v = (v, t, q, p) -> (v[1] = q[2] / p.m; v[2] = -p.k * q[1]; nothing),
+        parameters = pars)
+    for prob in (p_noig, m_noig, p_with_v, ode, dele)
+        st = state(SolutionStep(prob), 0)
+        @test min_allocated(GeometricIntegratorsBase._compute_vectorfields!, st, prob) == 0
+    end
+end

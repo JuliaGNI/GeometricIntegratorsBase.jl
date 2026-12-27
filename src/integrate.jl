@@ -35,7 +35,7 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     enforce_periodicity!(solstep)
 
     # update vector field for initial guess
-    compute_vectorfields!(current(solstep), problem(int))
+    _compute_vectorfields!(current(solstep), problem(int))
 
     return status
 end

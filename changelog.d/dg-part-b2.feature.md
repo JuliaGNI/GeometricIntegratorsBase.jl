@@ -1,0 +1,4 @@
+- Export `ispoissonmethod` and `ismetriplecticmethod` traits (defaulting to `false` for `GeometricMethod` instances and types) for integrators supporting `PoissonODEProblem` and `MetriplecticODEProblem`.
+- Extend `EulerExtrapolation`, `MidpointExtrapolation`, `HermiteExtrapolation`, and `NormalizedHermiteExtrapolation` to `PoissonODEProblem`, `MetriplecticODEProblem`, and `SODEProblem` (including the 6-argument `EulerExtrapolation` `extrapolate!`), and fix 4-argument `EulerExtrapolation` `extrapolate!` on `State` arguments where `.t` is already scalar.
+- Guard `compute_vectorfields!` and extrapolation initial-guess evaluations on `hasinitialguess(problem)`, zero-filling vector-field buffers and falling back to constant extrapolation with no warning when a problem has no initial-guess vector field (while preserving `DELEProblem` finite-difference `compute_vectorfields!`).
+- Raise the `[compat]` bound on `GeometricEquations` to `"0.21.11"`.
