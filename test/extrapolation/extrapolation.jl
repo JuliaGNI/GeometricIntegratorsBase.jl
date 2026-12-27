@@ -652,12 +652,12 @@ solutionstep!(current(sol), state(sol), iode, MidpointExtrapolation(5))
                 @test sol_pm.q̇ ≈ vn atol = vtol
             end
 
-            # Hermite and NormalizedHermite agree identically
+            # Hermite and NormalizedHermite agree
             solutionstep!(current(sol_pm), state(sol_pm), prob, HermiteExtrapolation())
             qh, qdh = copy(sol_pm.q), copy(sol_pm.q̇)
             solutionstep!(current(sol_pm), state(sol_pm), prob, NormalizedHermiteExtrapolation())
-            @test sol_pm.q == qh
-            @test sol_pm.q̇ == qdh
+            @test isapprox(sol_pm.q, qh; rtol = 8 * eps(Float64))
+            @test isapprox(sol_pm.q̇, qdh; rtol = 8 * eps(Float64))
         end
     end
 

@@ -126,6 +126,8 @@ end
     end
 
     @testset "without v̄ (!hasinitialguess)" begin
+        @test min_allocated(collect, 1:4) > 0
+
         p_noig = PoissonODEProblem(S, H, (1.05, 1.05 + 10h), h, q_init;
             v̄ = nothing, parameters = pars)
         m_noig = MetriplecticODEProblem(S, G, H, Ent, (1.05, 1.05 + 10h), h, q_init;
