@@ -78,6 +78,22 @@ isldaemethod(::Union{LDAEMethod, Type{<:LDAEMethod}}) = true
 
 isdelemethod(::Union{DELEMethod, Type{<:DELEMethod}}) = true
 
+"""
+    ispoissonmethod(method)
+
+Return `true` if `method` (a [`GeometricMethod`](@ref) instance or type) integrates
+`PoissonODEProblem`s, and `false` otherwise.
+"""
+ispoissonmethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
+
+"""
+    ismetriplecticmethod(method)
+
+Return `true` if `method` (a [`GeometricMethod`](@ref) instance or type) integrates
+`MetriplecticODEProblem`s, and `false` otherwise.
+"""
+ismetriplecticmethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
+
 const METHOD_DEFAULTS = (initmethod, nullvector, tableau, default_solver, default_iguess,
     default_projection, default_extrapolation)
 

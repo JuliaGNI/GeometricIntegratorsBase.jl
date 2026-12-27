@@ -21,8 +21,14 @@ where
 * `t₁`: final   time
 * `x₀`: initial value $x_0 = x(t_0)$
 * `x₁`: final   value $x_1 = x(t_1)$
-* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem) whose solution to extrapolate
+* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem),
+  [`SODEProblem`](@extref GeometricEquations.SODEProblem), `PoissonODEProblem`, or
+  `MetriplecticODEProblem` whose solution to extrapolate
 * `s`:  number of interpolations (order $p=s+1$)
+
+When `!hasinitialguess(problem)`, `extrapolate!` copies `x₀` into `x₁` (after checking that
+`axes(x₀) == axes(x₁)`) and `solutionstep!` copies `history[1].q` into `sol.q` and zero-fills
+`sol.q̇`.
 
 """
 struct EulerExtrapolation <: Extrapolation
@@ -35,9 +41,14 @@ end
 
 function extrapolate!(t₀::TT, x₀::AbstractArray{DT},
         t₁::TT, x₁::AbstractArray{DT},
-        problem::AbstractProblemODE,
+        problem::ExtrapolationProblemODE,
         extrap::EulerExtrapolation) where {DT, TT}
     axes(x₀) == axes(x₁) || throw(ArgumentError("x₀ and x₁ must have the same axes"))
+
+    if !hasinitialguess(problem)
+        x₁ .= x₀
+        return x₁
+    end
 
     F = collect(1:(extrap.s + 1))
     σ = (t₁ - t₀) ./ F
@@ -57,15 +68,22 @@ function extrapolate!(t₀::TT, x₀::AbstractArray{DT},
     return x₁
 end
 
-function extrapolate!(sol, history, problem::Union{AbstractProblemODE, SODEProblem}, extrap::EulerExtrapolation)
-    extrapolate!(value(history.t), history.q, value(sol.t), sol.q, problem, extrap)
+_time_value(t::TimeVariable) = value(t)
+_time_value(t) = t
+
+function extrapolate!(sol, history, problem::ExtrapolationProblemODE, extrap::EulerExtrapolation)
+    extrapolate!(
+        _time_value(history.t), history.q, _time_value(sol.t), sol.q, problem, extrap)
     return sol
 end
 
-function solutionstep!(sol, history, problem::Union{AbstractProblemODE, SODEProblem},
+function solutionstep!(sol, history, problem::ExtrapolationProblemODE,
         extrap::EulerExtrapolation)
     extrapolate!(history[1].t, history[1].q, sol.t, sol.q, problem, extrap)
-    initialguess(problem).v(sol.q̇, sol.t, sol.q, parameters(problem))
-    # update_vectorfields!(sol, problem)
+    if hasinitialguess(problem)
+        initialguess(problem).v(sol.q̇, sol.t, sol.q, parameters(problem))
+    else
+        fill!(sol.q̇, zero(eltype(sol.q̇)))
+    end
     return sol
 end

@@ -1,7 +1,9 @@
 @doc raw"""
 Midpoint extrapolation method with arbitrary order p.
 
-For an [`ODEProblem`](@extref GeometricEquations.ODEProblem), this solves the ordinary differential equation
+For an [`ODEProblem`](@extref GeometricEquations.ODEProblem),
+[`SODEProblem`](@extref GeometricEquations.SODEProblem), `PoissonODEProblem`, or
+`MetriplecticODEProblem`, this solves the ordinary differential equation
 
 ```math
 \begin{aligned}
@@ -13,7 +15,7 @@ x(t_0) &= x_0 ,
 for $x_1 = x(t_1)$, and is called with
 
 ```julia
-extrapolate!(t₀, x₀, t₁, x₁, ::ODEProblem, MidpointExtrapolation(s))
+extrapolate!(t₀, x₀, t₁, x₁, problem, MidpointExtrapolation(s))
 ```
 
 where
@@ -23,6 +25,10 @@ where
 * `t₁`: final   time
 * `x₁`: final   value $x_1 = x(t_1)$
 * `s`:  number of interpolations (order $p=2s+2$)
+
+When `!hasinitialguess(problem)`, `extrapolate!` copies `x₀` into `x₁` (after checking that
+`axes(x₀) == axes(x₁)`) without substepping, and `solutionstep!` copies `history[1].q` into
+`sol.q` and zero-fills `sol.q̇`.
 
 
 For a [`PODEProblem`](@extref GeometricEquations.PODEProblem) or [`HODEProblem`](@extref GeometricEquations.HODEProblem),
@@ -94,9 +100,14 @@ end
 function extrapolate!(
         t₀::TT, x₀::AbstractArray{DT},
         t₁::TT, x₁::AbstractArray{DT},
-        problem::Union{AbstractProblemODE, SODEProblem},
+        problem::ExtrapolationProblemODE,
         extrap::MidpointExtrapolation) where {DT, TT}
     axes(x₀) == axes(x₁) || throw(ArgumentError("x₀ and x₁ must have the same axes"))
+
+    if !hasinitialguess(problem)
+        x₁ .= x₀
+        return x₁
+    end
 
     F = [2i * one(TT) for i in 1:(extrap.s + 1)]
     σ = (t₁ - t₀) ./ F
@@ -128,17 +139,20 @@ function extrapolate!(
     return x₁
 end
 
-function _extrapolate!(newsol, oldsol, problem::Union{AbstractProblemODE, SODEProblem},
+function _extrapolate!(newsol, oldsol, problem::ExtrapolationProblemODE,
         extrap::MidpointExtrapolation)
     extrapolate!(oldsol.t, oldsol.q, newsol.t, newsol.q, problem, extrap)
     return newsol
 end
 
-function solutionstep!(sol, history, problem::Union{AbstractProblemODE, SODEProblem},
+function solutionstep!(sol, history, problem::ExtrapolationProblemODE,
         extrap::MidpointExtrapolation)
     extrapolate!(history[1].t, history[1].q, sol.t, sol.q, problem, extrap)
-    initialguess(problem).v(sol.q̇, sol.t, sol.q, parameters(problem))
-    # update_vectorfields!(sol, problem)
+    if hasinitialguess(problem)
+        initialguess(problem).v(sol.q̇, sol.t, sol.q, parameters(problem))
+    else
+        fill!(sol.q̇, zero(eltype(sol.q̇)))
+    end
     return sol
 end
 
@@ -308,6 +322,10 @@ end
 
 # TODO: Revise this function! Adapt interface or merge functionality into solutionstep! and remove.
 function extrapolate!(newsol, oldsol, problem::GeometricProblem, extrap::MidpointExtrapolation)
+    if !hasinitialguess(problem)
+        return _extrapolate!(newsol, oldsol, problem, extrap)
+    end
+
     Δt = sign(newsol.t - oldsol.t) * extrap.Δt
     t = oldsol.t
     tmpsol = copy(oldsol)

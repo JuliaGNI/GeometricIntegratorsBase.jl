@@ -28,7 +28,12 @@ where
 * `x`:  extrapolated solution value $x(t)$
 * `ẋ`:  extrapolated vector field value $ẋ(t)$
 * `v`:  function to compute vector field with signature `v(ẋ,t,x)`
-* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem) whose vector field to use
+* `problem`: [`ODEProblem`](@extref GeometricEquations.ODEProblem),
+  [`SODEProblem`](@extref GeometricEquations.SODEProblem), `PoissonODEProblem`, or
+  `MetriplecticODEProblem` whose vector field to use
+
+When `!hasinitialguess(problem)`, `solutionstep!` sets `sol.q .= history[1].q` and zero-fills
+`sol.q̇` without emitting a warning.
 
 See [`NormalizedHermiteExtrapolation`](@ref) for a version of this
 extrapolation that is normalised to the interval ``[0,1]``.
@@ -176,8 +181,14 @@ function extrapolate!(t₀::TT, x₀::AbstractArray{DT}, ẋ₀::AbstractArray{D
     return _extrapolate_hermite!(x₀, ẋ₀, x₁, ẋ₁, (tᵢ - t₁) / Δt, Δt, xᵢ, ẋᵢ)
 end
 
-function solutionstep!(sol, history, problem::Union{AbstractProblemODE, SODEProblem},
+function solutionstep!(sol, history, problem::ExtrapolationProblemODE,
         extrap::HermiteExtrapolation; nowarn = false)
+    if !hasinitialguess(problem)
+        sol.q .= history[1].q
+        fill!(sol.q̇, zero(eltype(sol.q̇)))
+        return sol
+    end
+
     t₀, q₀, q̇₀ = history[2].t, history[2].q, history[2].q̇
     t₁, q₁, q̇₁ = history[1].t, history[1].q, history[1].q̇
 
@@ -257,6 +268,12 @@ where
 * `x`:  extrapolated solution value $x(t)$
 * `ẋ`:  extrapolated derivative value $\Delta t \, ẋ(t)$
 
+For [`ODEProblem`](@extref GeometricEquations.ODEProblem),
+[`SODEProblem`](@extref GeometricEquations.SODEProblem), `PoissonODEProblem`, and
+`MetriplecticODEProblem`, `solutionstep!` falls back to constant extrapolation
+(`sol.q .= history[1].q`) with zero-filled `sol.q̇` and no warning when
+`!hasinitialguess(problem)`.
+
 
 #### Basis functions
 
@@ -309,8 +326,14 @@ function extrapolate!(x₀::AbstractArray{DT}, ẋ₀::AbstractArray{DT},
     return _extrapolate_hermite!(x₀, ẋ₀, x₁, ẋ₁, cᵢ, one(TT), xᵢ, ẋᵢ)
 end
 
-function solutionstep!(sol, history, problem::Union{AbstractProblemODE, SODEProblem},
+function solutionstep!(sol, history, problem::ExtrapolationProblemODE,
         ::NormalizedHermiteExtrapolation; nowarn = false)
+    if !hasinitialguess(problem)
+        sol.q .= history[1].q
+        fill!(sol.q̇, zero(eltype(sol.q̇)))
+        return sol
+    end
+
     t₀, q₀, q̇₀ = history[2].t, history[2].q, history[2].q̇
     t₁, q₁, q̇₁ = history[1].t, history[1].q, history[1].q̇
 

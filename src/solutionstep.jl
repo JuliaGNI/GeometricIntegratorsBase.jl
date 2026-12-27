@@ -115,6 +115,15 @@ end
 #     return solstep
 # end
 
+function _compute_vectorfields!(st::State, prob::GeometricProblem)
+    if hasinitialguess(prob) || prob isa DELEProblem
+        compute_vectorfields!(st, prob)
+    else
+        foreach(v -> fill!(v, zero(eltype(v))), values(vectorfield(st)))
+    end
+    return nothing
+end
+
 function solutionstep(int::AbstractIntegrator, sol;
         extrap::Extrapolation = default_extrapolation(method(int)), kwargs...)
     # create solutionstep
@@ -124,7 +133,7 @@ function solutionstep(int::AbstractIntegrator, sol;
     copy!(solstep, sol)
 
     # compute vector fields for initial conditions
-    compute_vectorfields!(state(solstep, 0), problem(int))
+    _compute_vectorfields!(state(solstep, 0), problem(int))
 
     # initialize solution step history
     initialize!(solstep, problem(int), extrap)
@@ -468,7 +477,7 @@ function initialize!(solstep::SolutionStep, problem::GeometricProblem,
     for i in eachsolution(solstep)
         state(solstep, i).time .= state(solstep, i - 1).t .- timestep(problem)
         extrapolate!(state(solstep, i), state(solstep, i - 1), problem, extrap)
-        compute_vectorfields!(state(solstep, i), problem)
+        _compute_vectorfields!(state(solstep, i), problem)
     end
     return solstep
 end

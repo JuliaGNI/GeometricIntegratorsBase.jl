@@ -1455,3 +1455,73 @@ end
         @test occursin("first step", d)
     end
 end
+
+# A minimal method that advances q without using `initialguess(prob).v` and leaves a non-zero /
+# NaN sentinel in `sol.q̇` so `integrate!` must overwrite it via `_compute_vectorfields!`.
+struct SentinelStepMethod <: GeometricMethod end
+function GeometricIntegratorsBase.integrate_step!(
+        sol, history, params, int::GeometricIntegrator{<:SentinelStepMethod})
+    h = GeometricIntegratorsBase.timestep(int)
+    sol.q[1] = history[1].q[1] + h * 0.3
+    sol.q[2] = history[1].q[2] - h * 0.2
+    sol.q̇[1] = 9.0
+    sol.q̇[2] = NaN
+    return nothing
+end
+
+@testset "Integration without initial guess vector field" begin
+    S = [0.0 1.0; -1.0 0.0]
+    G = [-0.4 0.0; 0.0 -0.4]
+    H(t, q, p) = (p.k * q[1]^2 + q[2]^2 / p.m) / 2
+    ∇H(g, t, q, p) = (g[1] = p.k * q[1]; g[2] = q[2] / p.m; nothing)
+    Ent(t, q, p) = (q[1]^2 + q[2]^2) / 2
+    pars = (k = 0.7, m = 1.3)
+    q_init = [0.5, 0.3]
+
+    mk_poisson_noig(; timespan = (0.0, 1.0), timestep = 0.1) = PoissonODEProblem(
+        S, H, timespan, timestep, q_init; v̄ = nothing, parameters = pars)
+    mk_metriplectic_noig(; timespan = (0.0, 1.0), timestep = 0.1) = MetriplecticODEProblem(
+        S, G, H, Ent, timespan, timestep, q_init; v̄ = nothing, parameters = pars)
+    mk_poisson_with(; timespan = (0.0, 1.0), timestep = 0.1) = PoissonODEProblem(
+        S, H, timespan, timestep, q_init; ∇H, parameters = pars)
+
+    for (label, mkprob) in (
+        ("PoissonODEProblem (!hasinitialguess)", mk_poisson_noig),
+        ("MetriplecticODEProblem (!hasinitialguess)", mk_metriplectic_noig))
+        @testset "$label" begin
+            prob = mkprob()
+            @test !hasinitialguess(prob)
+            int = GeometricIntegrator(prob, SentinelStepMethod())
+            sol = GeometricSolution(prob)
+            logs, _ = Test.collect_test_logs(min_level = WARN) do
+                integrate!(sol, int)
+            end
+            @test isempty(warnings(logs))
+            @test sol.retcode === RC.Success
+            @test sol.stats.naccept == ntime(sol)
+            @test sol.q[end] != sol.q[0]
+            @test isapprox(sol.q[end], q_init .+ [0.3, -0.2]; rtol = 8 * eps(Float64))
+            @test all(n -> all(iszero, sol.q̇[n]), 0:ntime(sol))
+
+            # Zero per-step allocations
+            N = 50
+            p_alloc = mkprob(; timespan = (0.0, 2N * 0.1), timestep = 0.1)
+            i_alloc = GeometricIntegrator(p_alloc, SentinelStepMethod())
+            s_alloc = GeometricSolution(p_alloc)
+            run_noig!(s, i, n) = integrate!(s, i, 1, n)
+            b₁ = min_allocated(run_noig!, s_alloc, i_alloc, N)
+            b₂ = min_allocated(run_noig!, s_alloc, i_alloc, 2N)
+            @test abs(b₂ - b₁) ≤ 16
+        end
+    end
+
+    # When hasinitialguess is true, integrate! populates q̇ with the actual vector field
+    prob_ig = mk_poisson_with()
+    @test hasinitialguess(prob_ig)
+    sol_ig = GeometricSolution(prob_ig)
+    integrate!(sol_ig, GeometricIntegrator(prob_ig, SentinelStepMethod()))
+    @test sol_ig.retcode === RC.Success
+    q_end = sol_ig.q[end]
+    @test isapprox(sol_ig.q̇[end], [q_end[2] / pars.m, -pars.k * q_end[1]];
+        rtol = 8 * eps(Float64))
+end

@@ -7,8 +7,8 @@ Parts of one integration step that are common to most if not all typical integra
 
 Returns the `GeometricSolvers.SolverStatus` of the step, or `nothing` for an integrator without
 a solver. A step whose status is `NONFINITE` or `SINGULAR` returns before
-`copy_internal_variables!`, `enforce_periodicity!` and `compute_vectorfields!`, so its state is
-not post-processed.
+`copy_internal_variables!`, `enforce_periodicity!` and the vector-field update
+(`_compute_vectorfields!`), so its state is not post-processed.
 
 An integrator has a solver when a method of `solver` applies to it and its solver is not
 `nothing`. The step of such an integrator returns the `GeometricSolvers.SolverStatus` of its
@@ -35,7 +35,7 @@ function integrate!(solstep::SolutionStep, int::AbstractIntegrator)
     enforce_periodicity!(solstep)
 
     # update vector field for initial guess
-    compute_vectorfields!(current(solstep), problem(int))
+    _compute_vectorfields!(current(solstep), problem(int))
 
     return status
 end
