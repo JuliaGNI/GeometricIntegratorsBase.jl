@@ -68,8 +68,12 @@ function extrapolate!(t₀::TT, x₀::AbstractArray{DT},
     return x₁
 end
 
+_time_value(t::TimeVariable) = value(t)
+_time_value(t) = t
+
 function extrapolate!(sol, history, problem::ExtrapolationProblemODE, extrap::EulerExtrapolation)
-    extrapolate!(history.t, history.q, sol.t, sol.q, problem, extrap)
+    extrapolate!(
+        _time_value(history.t), history.q, _time_value(sol.t), sol.q, problem, extrap)
     return sol
 end
 

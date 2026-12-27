@@ -2,7 +2,7 @@ using GeometricIntegratorsBase
 using GeometricEquations
 using Test
 
-using GeometricBase: initialtime
+using GeometricBase: TimeVariable, initialtime
 using GeometricIntegratorsBase: functions, timestep, value
 using GeometricIntegratorsBase: extrapolate!, initialguess, initialstate
 using GeometricIntegratorsBase: StateVariable, VectorfieldVariable
@@ -733,6 +733,74 @@ solutionstep!(current(sol), state(sol), iode, MidpointExtrapolation(5))
                 @test sol_pm.q != hermite_blowup
                 @test all(iszero, sol_pm.q̇)
             end
+        end
+    end
+
+    @testset "4-argument EulerExtrapolation with scalar and TimeVariable times" begin
+        # SolutionStep arguments (TimeVariable .t)
+        sol_a = SolutionStep(ode; nhistory = 1)
+        sol_b = SolutionStep(ode; nhistory = 1)
+        sol_b.t = tₙ
+        ret_step = extrapolate!(sol_b, sol_a, ode, EulerExtrapolation(2))
+        @test ret_step === sol_b
+        @test sol_b.q ≈ xₙ atol = 5E-5
+
+        # State arguments (scalar .t)
+        sol_s = SolutionStep(ode; nhistory = 1)
+        reset!(sol_s, tₙ)
+        ret_state = extrapolate!(current(sol_s), state(sol_s, 1), ode, EulerExtrapolation(2))
+        @test ret_state === current(sol_s)
+        @test sol_s.q ≈ xₙ atol = 5E-5
+        @test isapprox(sol_b.q, sol_s.q; rtol = 8 * eps(Float64))
+
+        # NamedTuple arguments with TimeVariable .t and scalar .t
+        nt_tv_0 = (t = TimeVariable(t₀), q = copy(x₀))
+        nt_tv_1 = (t = TimeVariable(tₙ), q = zero(x₀))
+        @test extrapolate!(nt_tv_1, nt_tv_0, ode, EulerExtrapolation(2)) === nt_tv_1
+        @test nt_tv_1.q ≈ xₙ atol = 5E-5
+
+        nt_sc_0 = (t = t₀, q = copy(x₀))
+        nt_sc_1 = (t = tₙ, q = zero(x₀))
+        @test extrapolate!(nt_sc_1, nt_sc_0, ode, EulerExtrapolation(2)) === nt_sc_1
+        @test nt_sc_1.q ≈ xₙ atol = 5E-5
+
+        # Mixed (SolutionStep, State) and (State, SolutionStep) unwrap either slot
+        sol_m1 = SolutionStep(ode; nhistory = 1)
+        sol_m1.t = tₙ
+        extrapolate!(sol_m1, state(sol_s, 1), ode, EulerExtrapolation(2))
+        @test sol_m1.q ≈ xₙ atol = 5E-5
+
+        st_m2 = State(tₙ, (q = StateVariable(zero(x₀)),))
+        extrapolate!(st_m2, sol_a, ode, EulerExtrapolation(2))
+        @test st_m2.q ≈ xₙ atol = 5E-5
+
+        # SolutionStep with PoissonODEProblem, MetriplecticODEProblem, and Float32 ODEProblem
+        for (prob, x_ref) in (
+            (p_with, exact_poisson(t_pm_n, q_init, t_pm0)),
+            (m_with, exact_metriplectic(t_pm_n, q_init, t_pm0)))
+            sa = SolutionStep(prob; nhistory = 1)
+            sb = SolutionStep(prob; nhistory = 1)
+            sb.t = t_pm_n
+            extrapolate!(sb, sa, prob, EulerExtrapolation(4))
+            @test sb.q ≈ x_ref atol = 1E-8
+        end
+        for prob in (p_noig, m_noig)
+            sa = SolutionStep(prob; nhistory = 1)
+            sb = SolutionStep(prob; nhistory = 1)
+            sb.t = t_pm_n
+            sb.q .= [9.0, NaN]
+            extrapolate!(sb, sa, prob, EulerExtrapolation(2))
+            @test sb.q == q_init
+        end
+        let ode32 = ODEProblem(
+                (v, t, q, p) -> (v[1] = q[2]; v[2] = -0.7f0 * q[1]; nothing),
+                (0.0f0, 1.0f0), 0.1f0, Float32[0.5, 0.3])
+            sa32 = SolutionStep(ode32; nhistory = 1)
+            sb32 = SolutionStep(ode32; nhistory = 1)
+            sb32.t = 0.1f0
+            extrapolate!(sb32, sa32, ode32, EulerExtrapolation(2))
+            @test eltype(sb32.q) === Float32
+            @test sb32.q ≈ Float32.(exact_poisson(0.1, [0.5, 0.3], 0.0)) atol = 1.0f-4
         end
     end
 end
