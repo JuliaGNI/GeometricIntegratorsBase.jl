@@ -8,8 +8,10 @@
   `EulerExtrapolation` `extrapolate!` accepts both scalar `.t` (such as `State`) and
   `TimeVariable` `.t` (such as `SolutionStep`).
 - **Guard vector-field and extrapolation initial-guess evaluations on `hasinitialguess(problem)`.**
-  Problems without an initial-guess vector field now zero-fill vector-field buffers and fall back
-  to constant extrapolation with no warning during `solutionstep`, `initialize!`, `integrate!`,
-  and extrapolation calls, while `DELEProblem` keeps its finite-difference `compute_vectorfields!`.
+  Problems without an initial-guess vector field now zero-fill vector-field buffers during
+  `solutionstep`, `initialize!`, and `integrate!` (while `DELEProblem` keeps its finite-difference
+  `compute_vectorfields!`), and ODE-family problems (`AbstractProblemODE`, `SODEProblem`,
+  `PoissonODEProblem`, and `MetriplecticODEProblem`) fall back to constant extrapolation with no
+  warning during extrapolation calls.
 - **Raise the `[compat]` bound on `GeometricEquations` to `"0.21.11"`.** This provides
   `PoissonODEProblem`, `MetriplecticODEProblem`, and `hasinitialguess`.
