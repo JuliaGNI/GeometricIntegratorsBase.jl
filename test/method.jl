@@ -19,6 +19,7 @@ struct TestMethod <: GeometricMethod end
 @test default_iguess(TestMethod()) == NoInitialGuess()
 @test default_projection(TestMethod()) == NoProjection()
 @test default_extrapolation(TestMethod()) == MidpointExtrapolation()
+@test GeometricIntegratorsBase.needs_vectorfields(TestMethod()) === true
 
 @test isodemethod(TestMethod) == isodemethod(TestMethod()) == false
 @test ispodemethod(TestMethod) == ispodemethod(TestMethod()) == false
@@ -260,6 +261,22 @@ end
     for m in (ExplicitEuler(), ImplicitEuler(), ImplicitMidpoint(), CrankNicolson(),
         SymplecticEulerA(), SymplecticEulerB(), NoProjection())
         @test isempty(GeometricBase.interface_violations(m))
+    end
+end
+
+@testset "the vector fields and the extrapolation of a run" begin
+    @test Base.ispublic(GeometricIntegratorsBase, :needs_vectorfields)
+    @test !Base.isexported(GeometricIntegratorsBase, :needs_vectorfields)
+    @test Docs.hasdoc(GeometricIntegratorsBase, :needs_vectorfields)
+
+    # the explicit methods read no history, and their solutions still hold the vector fields
+    for m in (ExplicitEuler(), SymplecticEulerA(), SymplecticEulerB())
+        @test default_extrapolation(m) isa NoExtrapolation
+        @test GeometricIntegratorsBase.needs_vectorfields(m) === true
+    end
+    for m in (ImplicitEuler(), ImplicitMidpoint(), CrankNicolson())
+        @test default_extrapolation(m) == MidpointExtrapolation()
+        @test GeometricIntegratorsBase.needs_vectorfields(m) === true
     end
 end
 
