@@ -44,9 +44,28 @@ is why it is the default.
 It is dispatched on the method rather than fixed so that a family of methods for which running the
 problem backwards is not meaningful can say so. A stochastic problem is the case in point — its
 past is not a function of its present, so there is nothing to extrapolate to, and such a method
-returns `NoExtrapolation()`, which copies the initial state into the history slots instead.
+returns `NoExtrapolation()`, which copies the initial state into the history slots instead. A method
+that reads no history, such as [`ExplicitEuler`](@ref), returns it too, and saves the evaluations of
+the extrapolation.
 """
 default_extrapolation(::GeometricMethod) = MidpointExtrapolation(default_extrapolation_stages)
+
+"""
+    needs_vectorfields(method)
+
+Whether a run of `method` evaluates the vector fields of the problem at the states of the solution
+step, `true` by default.
+
+`solutionstep` evaluates them at the initial state and at each state of the history, and
+`integrate!` after each step. The values are the variables such as `q̇` of the solution, and an
+initial guess such as `HermiteExtrapolation` reads them from the history. A method that needs none
+of them returns `false`: the run then makes no such evaluation, and these variables are zero. The
+evaluations of a step itself are those of `integrate_step!` and do not depend on this function.
+
+The backward extrapolation that fills the history evaluates the vector fields too. A method that
+does not need it returns `NoExtrapolation()` from [`default_extrapolation`](@ref).
+"""
+needs_vectorfields(::GeometricMethod) = true
 
 isodemethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
 ispodemethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false

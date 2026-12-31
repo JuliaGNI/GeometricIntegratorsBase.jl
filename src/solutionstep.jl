@@ -119,9 +119,25 @@ function _compute_vectorfields!(st::State, prob::GeometricProblem)
     if hasinitialguess(prob) || prob isa DELEProblem
         compute_vectorfields!(st, prob)
     else
-        foreach(v -> fill!(v, zero(eltype(v))), values(vectorfield(st)))
+        _zero_vectorfields!(st)
     end
     return nothing
+end
+
+function _zero_vectorfields!(st::State)
+    foreach(v -> fill!(v, zero(eltype(v))), values(vectorfield(st)))
+    return nothing
+end
+
+# Evaluates the vector fields of `st` where `compute_vf` is `true`, and sets them to zero where it
+# is `false`.
+function _update_vectorfields!(st::State, prob::GeometricProblem, compute_vf::Bool)
+    compute_vf ? _compute_vectorfields!(st, prob) : _zero_vectorfields!(st)
+end
+
+# An integrator to which no method of `method` applies takes the default of `needs_vectorfields`.
+function _needs_vectorfields(int::AbstractIntegrator)
+    !applicable(method, int) || needs_vectorfields(method(int))
 end
 
 function solutionstep(int::AbstractIntegrator, sol;
@@ -132,11 +148,12 @@ function solutionstep(int::AbstractIntegrator, sol;
     # copy initial conditions from sol
     copy!(solstep, sol)
 
-    # compute vector fields for initial conditions
-    _compute_vectorfields!(state(solstep, 0), problem(int))
+    # compute vector fields for initial conditions, or set them to zero
+    compute_vf = _needs_vectorfields(int)
+    _update_vectorfields!(state(solstep, 0), problem(int), compute_vf)
 
     # initialize solution step history
-    initialize!(solstep, problem(int), extrap)
+    initialize!(solstep, problem(int), extrap; compute_vf)
 
     return solstep
 end
@@ -472,18 +489,21 @@ function _enforce_periodicity!(solstep::SolutionStep, s)
     return nothing
 end
 
+# Fills the history of `solstep` by `extrap`. With `compute_vf = false`, its vector fields are zero.
 function initialize!(solstep::SolutionStep, problem::GeometricProblem,
-        extrap::Extrapolation = default_extrapolation())
+        extrap::Extrapolation = default_extrapolation(); compute_vf::Bool = true)
     for i in eachsolution(solstep)
         state(solstep, i).time .= state(solstep, i - 1).t .- timestep(problem)
         extrapolate!(state(solstep, i), state(solstep, i - 1), problem, extrap)
-        _compute_vectorfields!(state(solstep, i), problem)
+        _update_vectorfields!(state(solstep, i), problem, compute_vf)
     end
     return solstep
 end
 
+# The history of a `DELEProblem` is its second initial condition, whose vector fields are not
+# evaluated for either value of `compute_vf`.
 function initialize!(solstep::SolutionStep, problem::DELEProblem,
-        extrap::Extrapolation = default_extrapolation())
+        extrap::Extrapolation = default_extrapolation(); compute_vf::Bool = true)
     state(solstep, 1).time .= state(solstep, 0).t .- timestep(problem)
     state(solstep, 1).q .= initial_conditions(problem).q̄
 
