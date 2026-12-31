@@ -27,11 +27,10 @@ function initmethod(method::ExactSolution, problem::SubstepProblem)
 end
 
 function Cache{ST}(problem::SubstepProblem, method::ExactSolution; kwargs...) where {ST}
-    SplittingCache{ST, typeof(timestep(problem))}(initial_conditions(problem).q; kwargs...)
+    SplittingCache{ST}(initial_conditions(problem).q; kwargs...)
 end
 
-@inline CacheType(ST, problem::SubstepProblem, ::ExactSolution) = SplittingCache{
-    ST, typeof(timestep(problem))}
+@inline CacheType(ST, ::SubstepProblem, ::ExactSolution) = SplittingCache{ST}
 
 function integrate_step!(sol, history, params, int::GeometricIntegrator{
         <:ExactSolution, <:SubstepProblem})

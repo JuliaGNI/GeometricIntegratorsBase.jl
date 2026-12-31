@@ -75,9 +75,11 @@ The stages `(f, c)` of a splitting without the stages of zero weight, and with a
 one piece merged into one stage with the sum of their weights. Stages whose weights cancel are
 dropped, and the stages that then become adjacent are merged too.
 
-The result is the same map only where each piece is solved exactly, because only an exact flow
-satisfies ``\\phi_{s} \\circ \\phi_{t} = \\phi_{s+t}``. Stages that an approximate integrator
-solves must not be compressed.
+The result is the same map only where each piece is autonomous and solved exactly, because only the
+exact flow of an autonomous vector field satisfies
+``\\phi_{s} \\circ \\phi_{t} = \\phi_{s+t}``. Stages that an approximate integrator solves must
+not be compressed. Where a piece depends on time, every stage of a [`Splitting`](@ref) starts at the
+time of the start of the step, so merging its stages gives another map, also with exact solutions.
 
 Vectors of different lengths and an index less than 1 raise an `ArgumentError`.
 """

@@ -30,10 +30,17 @@ implements the general integrator interface.
 
 Each stage of the splitting with a nonzero weight is one substep. Adjacent stages of one vector
 field are merged only where every method is the [`ExactSolution`](@ref), because two steps of an
-approximate method are not one step of the sum of their lengths.
+approximate method are not one step of the sum of their lengths. Where a ``v_i`` depends on
+``t``, merging changes the result, see [`compress_stages`](@ref), so a composition of exact
+solutions can differ from one in which another method solves a different vector field.
 
 The integrator takes the keywords `solvers` and `initialguesses`, each a tuple with one entry per
-vector field; the defaults are those of the methods.
+vector field. An entry `missing` stands for the default of the method, and so does a keyword that is
+not given. The default initial guess of an implicit method needs a problem whose times have a
+floating-point type.
+
+Stages `(f, c)` of the splitting method with different numbers of indices and weights, with an index
+of no vector field or with a weight that is not finite raise an `ArgumentError`.
 
 The substeps of a step do not follow each other in time. A substep of the
 [`ExactSolution`](@ref) starts at the time of the start of the step, as in [`Splitting`](@ref). A
@@ -89,8 +96,8 @@ function CompositionIntegrator(
         problem::SODEProblem,
         splitting::AbstractSplittingMethod,
         methods::Tuple;
-        solvers = map(default_solver, methods),
-        initialguesses = map(default_iguess, methods))
+        solvers = map(Returns(missing), methods),
+        initialguesses = map(Returns(missing), methods))
     r = nsteps(problem)
     length(methods) == length(solvers) == length(initialguesses) == r ||
         throw(ArgumentError("a composition for a problem with $(r) pieces needs $(r) methods, " *
@@ -102,18 +109,27 @@ function CompositionIntegrator(
     if all(m -> m isa ExactSolution, methods)
         f, c = compress_stages(f, c)
     else
+        check_stages(f, c)
         nonzero = findall(!iszero, c)
         f, c = f[nonzero], c[nonzero]
+        # the initial guess of a substep needs its times in the type of the history's times
+        TT = timetype(problem)
+        TT <: AbstractFloat && (c = collect(TT, c))
     end
+    check_weights(c)
     check_pieces(f, problem)
 
     # construct composition integrators
     subints = Tuple(GeometricIntegrator(SubstepProblem(problem, c[i], f[i]), methods[f[i]];
-                        solver = solvers[f[i]], initialguess = initialguesses[f[i]])
+                        given(solver = solvers[f[i]], initialguess = initialguesses[f[i]])...)
     for i in eachindex(f, c))
 
     CompositionIntegrator(problem, Composition(methods, splitting), subints)
 end
+
+# The keywords that are not `missing`. A sub-integrator takes the default of any other from the
+# method that `initmethod` returns, which can be another one than the method of the composition.
+given(; kwargs...) = [k => v for (k, v) in pairs(kwargs) if !ismissing(v)]
 
 function GeometricIntegrator(problem::SODEProblem, comp::Composition; kwargs...)
     CompositionIntegrator(
@@ -152,25 +168,33 @@ function memberintegrator(int::CompositionIntegrator, member::SODEProblem)
 end
 
 function integrate_step!(sol, history, params, int::CompositionIntegrator)
-    integrate_substeps!(sol, history, params, subints(int), nothing)
+    integrate_substeps!(sol, history, params, subints(int))
 end
 
-# Takes the steps of the sub-integrators `subints` in their order and merges their statuses into
-# `status`. A substep without a solver gives no status, and a substep status `NONFINITE` or
-# `SINGULAR` ends the step before the next substep. The recursion over the tuple gives each call a
-# sub-integrator of a known type; a loop does not, and allocates.
-integrate_substeps!(sol, history, params, ::Tuple{}, status) = status
+# Takes the steps of the sub-integrators `subints` in their order and merges their statuses. A
+# substep without a solver gives no status, and a substep status `NONFINITE` or `SINGULAR` ends the
+# step before the next substep. The generated body holds one block per sub-integrator, so that each
+# has a known type and a step allocates nothing for any number of substeps. A loop allocates, and
+# so does a recursion over a long tuple.
+@generated function integrate_substeps!(sol, history, params, subints::Tuple)
+    substeps = map(1:fieldcount(subints)) do i
+        quote
+            substatus = integrate_substep!(sol, history, params, subints[$i])
+            status = merge_status(status, substatus)
+            isfatal(substatus) && return status
+        end
+    end
+    return quote
+        status = nothing
+        $(substeps...)
+        return status
+    end
+end
 
-function integrate_substeps!(sol, history, params, subints::Tuple, status)
-    subint = first(subints)
-
+function integrate_substep!(sol, history, params, subint)
     # compute initial guess for subint
     initial_guess!(sol, history, params, subint)
 
     # integrate one timestep with subint
-    substatus = step_status(integrate_step!(sol, history, params, subint), subint)
-    status = merge_status(status, substatus)
-    isfatal(substatus) && return status
-
-    return integrate_substeps!(sol, history, params, Base.tail(subints), status)
+    return step_status(integrate_step!(sol, history, params, subint), subint)
 end

@@ -8,10 +8,11 @@ whose vector field ``v`` is given as a sum of vector fields
 v (t) = v_1 (t) + ... + v_r (t) .
 ```
 
-`Splitting` has two constructors:
+`Splitting` has three constructors, of which the last two are the same:
 ```julia
 Splitting(f::AbstractVector{<:Integer}, c::AbstractVector)
 Splitting(method::AbstractSplittingMethod, problem::SODEProblem)
+Splitting(problem::SODEProblem, method::AbstractSplittingMethod)
 ```
 The vectors `f` and `c` define the actual splitting method: `f` is a vector
 of indices of the flows in the split equation (that is the exact solution which
@@ -21,12 +22,13 @@ for each splitting step, i.e., the resulting integrator has the form
 ```math
 \varphi_{\tau} = \phi_{c[s] \tau}^{v_{f[s]}} \circ \dotsc \circ \phi_{c[2] \tau}^{v_{f[2]}} \circ \phi_{c[1] \tau}^{v_{f[1]}} .
 ```
-In the second constructor, these vectors are constructed from the splitting method and
+The other two constructors take these vectors from the splitting method and
 the problem, and [`compress_stages`](@ref) merges adjacent stages of one flow.
 
 Each stage solves its flow from the time ``t`` of the start of the step to ``t + c[i] \tau``. So
 where a ``v_i`` depends on ``t``, a splitting has in general only order 1, whatever the order of its
-splitting method; [`Strang`](@ref) is an example.
+splitting method; [`Strang`](@ref) is an example. Merging adjacent stages of such a ``v_i`` changes
+the result: the merged and the unmerged stages are two splittings with different errors.
 
 Empty vectors, vectors of different lengths, an index less than 1, and a coefficient that is not
 finite or of no concrete real type raise an `ArgumentError`. So does an integrator for a problem
@@ -42,10 +44,16 @@ struct Splitting{T} <: SODEMethod
         isempty(f) && throw(ArgumentError("a splitting needs at least one stage"))
         check_stages(f, c)
         weights = collect(T, c)
-        all(isfinite, weights) ||
-            throw(ArgumentError("the weights must be finite, got $(weights)"))
+        check_weights(weights)
         new{T}(collect(Int, f), weights)
     end
+end
+
+# Refuses weights that are not finite.
+function check_weights(weights)
+    all(isfinite, weights) ||
+        throw(ArgumentError("the weights must be finite, got $(weights)"))
+    return nothing
 end
 
 Splitting(f::AbstractVector{<:Integer}, c::AbstractVector{T}) where {T} = Splitting{T}(f, c)
@@ -90,21 +98,19 @@ function initmethod(method::Splitting, problem::SODEProblem)
 end
 
 "Splitting integrator cache."
-mutable struct SplittingCache{DT, TT, AT} <: ODEIntegratorCache{DT}
+struct SplittingCache{DT, AT} <: ODEIntegratorCache{DT}
     q::AT
-    t::TT
 
-    function SplittingCache{DT, TT}(q₀::AT) where {DT, TT, AT <: AbstractArray{DT}}
-        new{DT, TT, AT}(zero(q₀), zero(TT))
+    function SplittingCache{DT}(q₀::AT) where {DT, AT <: AbstractArray{DT}}
+        new{DT, AT}(zero(q₀))
     end
 end
 
 function Cache{ST}(problem::SODEProblem, method::Splitting; kwargs...) where {ST}
-    SplittingCache{ST, typeof(timestep(problem))}(initial_conditions(problem).q; kwargs...)
+    SplittingCache{ST}(initial_conditions(problem).q; kwargs...)
 end
 
-@inline CacheType(ST, problem::SODEProblem, ::Splitting) = SplittingCache{
-    ST, typeof(timestep(problem))}
+@inline CacheType(ST, ::SODEProblem, ::Splitting) = SplittingCache{ST}
 
 function integrate_step!(sol, history, params, int::GeometricIntegrator{
         <:Splitting, <:SODEProblem})
@@ -113,13 +119,13 @@ function integrate_step!(sol, history, params, int::GeometricIntegrator{
         # a stage of zero weight is the identity
         iszero(method(int).c[i]) && continue
 
-        # copy previous solution and compute time
+        # copy previous solution and compute the end time of the stage
         cache(int).q .= sol.q
-        cache(int).t = sol.t + timestep(int) * (method(int).c[i] - 1)
+        t = sol.t + timestep(int) * (method(int).c[i] - 1)
 
         # compute new solution
         solve_piece!(solutions(problem(int)).q, method(int).f[i],
-            sol.q, cache(int).t, cache(int).q, sol.t - timestep(int), params)
+            sol.q, t, cache(int).q, sol.t - timestep(int), params)
     end
 
     return nothing

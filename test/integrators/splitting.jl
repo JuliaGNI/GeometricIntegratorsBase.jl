@@ -30,6 +30,12 @@ function GeometricBase.coefficients(m::FixedStages, ::Int, ::Type{T} = Float64) 
     (m.f, T.(m.c))
 end
 
+# the Lie splitting of two pieces with three equal substeps of the first piece
+struct Thirds <: AbstractSplittingMethod end
+function GeometricBase.coefficients(::Thirds, ::Int, ::Type{T} = Float64) where {T}
+    ([1, 1, 1, 2], [fill(one(T) / 3, 3); one(T)])
+end
+
 # the oscillator with its data, its time and its parameters in `T`
 function oscillator(::Type{T}; timestep = T(1) / 10) where {T}
     sodeproblem(T.(HarmonicOscillator.x₀); timespan = (zero(T), one(T)), timestep,
@@ -252,6 +258,23 @@ end
         prob, Composition(ExplicitEuler(), FixedStages([1, 2], [0.0, 0.0])))
 end
 
+@testset "Malformed stages of a splitting method" begin
+    prob = sodeproblem()
+    for (refusal, f, c) in (
+            (r"^ArgumentError: the stages have 3 indices and 2 weights",
+            [1, 2, 1], [1.0, 1.0]),
+            (r"^ArgumentError: the stages have 2 indices and 3 weights",
+            [1, 2], [1.0, 1.0, 1.0]),
+            (r"^ArgumentError: the piece indices", [0, 2], [1.0, 1.0]),
+            (r"^ArgumentError: the weights must be finite", [1, 2], [NaN, 1.0]),
+            (r"^ArgumentError: the weights must be finite", [1, 2], [1.0, Inf])),
+        m in (FixedStages(f, c), Composition(FixedStages(f, c)),
+            Composition(ExplicitEuler(), FixedStages(f, c)))
+
+        @test_throws refusal GeometricIntegrator(prob, m)
+    end
+end
+
 @testset "Problems without exact solutions" begin
     prob = SODEProblem(
         (HarmonicOscillator.oscillator_sode_v_1, HarmonicOscillator.oscillator_sode_v_2),
@@ -306,16 +329,48 @@ end
     prob = oscillator(BigFloat)
     third = Splitting([1, 1, 1, 2], [fill(one(BigFloat) / 3, 3); one(BigFloat)])
     @test relative_maximum_error(integrate(prob, third), integrate(prob, LieA())).q < 1e-70
+
+    # and so does the weight of a substep of an approximate method: each piece of the oscillator
+    # is linear and nilpotent, so three explicit Euler substeps are its exact flow
+    thirds = Composition(ExplicitEuler(), Thirds())
+    @test relative_maximum_error(integrate(prob, thirds), integrate(prob, LieA())).q < 1e-70
 end
 
-@testset "Convergence" begin
+@testset "Convergence in $(T)" for T in TYPES
     implicit = Composition((ImplicitMidpoint(), ImplicitMidpoint()), Strang())
     explicit = Composition((ExplicitEuler(), ExplicitEuler()), LieA())
     for (m, order) in ((LieA(), 1), (LieB(), 1), (Strang(), 2), (Marchuk(), 2),
         (Composition(Strang()), 2), (implicit, 2), (explicit, 1))
-        errors = [error_of(sodeproblem(; timestep = Δt), m) for Δt in (0.1, 0.05, 0.025)]
+        errors = [error_of(oscillator(T; timestep = one(T) / n), m) for n in (10, 20, 40)]
         ratios = errors[1:2] ./ errors[2:3]
         @test all(r -> isapprox(r, 2^order; atol = 0.1), ratios)
+    end
+end
+
+@testset "Time types other than the data type" begin
+    # an integer time step has stages at fractions of it
+    integer(m) = integrate(
+        sodeproblem([0.5, 0.0]; timespan = (0, 4), timestep = 1), m).q[end]
+    floating = integrate(sodeproblem([0.5, 0.0]; timespan = (0.0, 4.0), timestep = 1.0), Strang())
+    @test integer(Strang()) ≈ floating.q[end] rtol=8 * eps()
+    @test integer(Composition(Strang())) ≈ floating.q[end] rtol=8 * eps()
+
+    # a weight that has no short fraction is not converted to a rational time type
+    rational = sodeproblem(; timespan = (0 // 1, 1 // 1), timestep = 1 // 10)
+    parts = FixedStages([1, 1, 2], [0.01, 0.99, 1.0])
+    @test integrate(rational, Composition(ExplicitEuler(), parts)).q[end] ≈
+          integrate(rational, LieA()).q[end] rtol=1e-14
+
+    # an implicit substep takes the time type of the problem, narrower or wider than its data
+    for (DT, TT) in ((Float64, Float32), (Float32, Float64)),
+        m in (Strang(), Composition(ImplicitMidpoint(), Thirds()))
+
+        mixed = sodeproblem(
+            DT.(HarmonicOscillator.x₀); timespan = TT.((0, 1)), timestep = TT(0.1))
+        sol = integrate(mixed, m)
+        @test sol.retcode === RC.Success
+        @test eltype(sol.q[end]) === DT
+        @test sol.q[end] ≈ integrate(sodeproblem(), m).q[end] rtol=100 * eps(Float32)
     end
 end
 
@@ -340,6 +395,16 @@ end
 
         @test integrate(ramped(Δt), m).q[end][1] ≈ 1 + sign * Δt / 2
     end
+
+    # Each exact stage starts with the step. So with the ramp as the second piece of Strang, one
+    # step from 0 adds two times (Δt/2)² in two stages and Δt² in the one stage that they merge
+    # into: merging changes the result, and is applied where every method is exact.
+    prob = SODEProblem((rest, ramp), (restflow, rampflow), (0.0, 1.0), 1.0, [0.0])
+    for (m, q) in ((Splitting([1, 2, 2, 1], fill(0.5, 4)), 0.5), (Strang(), 1.0),
+        (Composition(Strang()), 1.0),
+        (Composition((ExplicitEuler(), ExactSolution()), Strang()), 0.5))
+        @test integrate(prob, m).q[end] == [q]
+    end
 end
 
 # the constant vector field `N` and its exact flow, of a type of its own for each `N`
@@ -348,22 +413,27 @@ struct Shift{N} <: Function end
 (::Shift{N})(q₁, t₁, q₀, t₀, params) where {N} = (q₁ .= q₀ .+ (t₁ - t₀) * N; nothing)
 
 @testset "Allocations of a step in $(T)" for T in (Float32, Float64)
-    shifts = ntuple(i -> Shift{i}(), 5)
-    for prob in (oscillator(T),
+    function shifted(r)
+        shifts = ntuple(i -> Shift{i}(), r)
         SODEProblem(shifts, shifts, (zero(T), one(T)), T(0.1), zeros(T, 2);
-        v̄ = Shift{15}()))
-        for m in (Strang(), Composition(Strang()), Composition(ImplicitMidpoint(), Strang()))
-            int = GeometricIntegrator(prob, m)
-            solstep = GIB.solutionstep(int, GeometricSolution(prob)[0])
-            @test min_allocated(integrate_step!, current(solstep), history(solstep),
-                parameters(solstep), int) == 0
-        end
+            v̄ = Shift{sum(1:r)}())
+    end
+    implicit = Composition(ImplicitMidpoint(), Strang())
+    explicit = Composition(ExplicitEuler(), Strang())
+    # 20 pieces are 39 substeps with exact flows and 40 with explicit Euler
+    for (prob, approximate) in (
+            (oscillator(T), implicit), (shifted(5), implicit), (shifted(20), explicit)),
+        m in (Strang(), Composition(Strang()), approximate)
+
+        int = GeometricIntegrator(prob, m)
+        solstep = GIB.solutionstep(int, GeometricSolution(prob)[0])
+        @test min_allocated(integrate_step!, current(solstep), history(solstep),
+            parameters(solstep), int) == 0
     end
     @test min_allocated(collect, 1:4) > 0
-    # the five pieces add up to the shift by 1 + 2 + 3 + 4 + 5
-    prob = SODEProblem(
-        shifts, shifts, (zero(T), one(T)), T(0.1), zeros(T, 2); v̄ = Shift{15}())
-    @test integrate(prob, Strang()).q[end] ≈ T[15, 15]
+    # the pieces add up to the shift by the sum of their indices, 15 and 210
+    @test integrate(shifted(5), Strang()).q[end] ≈ T[15, 15]
+    @test integrate(shifted(20), explicit).q[end] ≈ T[210, 210]
 end
 
 @testset "Stages of a composition" begin
@@ -392,6 +462,10 @@ end
     @test a.q[end] == b.q[end]
 end
 
+# a method that stands for the implicit midpoint method and defines no solver and no initial guess
+struct Alias <: GIB.ODEMethod end
+GIB.initmethod(::Alias, ::SubstepProblem) = ImplicitMidpoint()
+
 @testset "Solvers and initial guesses of a composition" begin
     prob = sodeproblem()
     comp = Composition((ExactSolution(), ImplicitMidpoint()), Strang())
@@ -410,6 +484,25 @@ end
     @test_throws refusal GeometricIntegrator(prob, Composition((ExplicitEuler(),), LieA()))
     @test_throws refusal GeometricIntegrator(prob, comp; solvers = (nothing,))
     @test_throws refusal GeometricIntegrator(prob, comp; initialguesses = (NoInitialGuess(),))
+
+    # a method that stands for another one takes the defaults of that one, as outside a composition
+    int = GeometricIntegrator(prob, Composition(Alias(), Strang()))
+    for sub in subints(int)
+        @test GIB.method(sub) === ImplicitMidpoint()
+        @test GIB.solver(sub) !== nothing
+        @test GIB.initialguess(sub) == HermiteExtrapolation()
+    end
+    @test integrate(int).q[end] ==
+          integrate(prob, Composition(ImplicitMidpoint(), Strang())).q[end]
+
+    # an entry `missing` is the default of the method, and `nothing` is no solver
+    int = GeometricIntegrator(prob, comp; solvers = (missing, GS.Newton()),
+        initialguesses = (missing, missing))
+    @test [GIB.solver(sub) === nothing for sub in subints(int)] ==
+          [true, false, false, true]
+    @test GIB.initialguess(subints(int)[2]) == HermiteExtrapolation()
+    @test_throws r"^ArgumentError: ImplicitMidpoint solves a nonlinear system" GeometricIntegrator(
+        prob, Composition(Alias(), Strang()); solvers = (nothing, nothing))
 end
 
 @testset "History of a composition" begin
