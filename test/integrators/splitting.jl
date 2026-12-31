@@ -355,9 +355,10 @@ end
     @test integer(Strang()) ≈ floating.q[end] rtol=8 * eps()
     @test integer(Composition(Strang())) ≈ floating.q[end] rtol=8 * eps()
 
-    # a weight that has no short fraction is not converted to a rational time type
+    # a weight is not converted to a rational time type: the product of the time step 1//10 and the
+    # fraction of the float 0.001 overflows
     rational = sodeproblem(; timespan = (0 // 1, 1 // 1), timestep = 1 // 10)
-    parts = FixedStages([1, 1, 2], [0.01, 0.99, 1.0])
+    parts = FixedStages([1, 1, 2], [0.001, 0.999, 1.0])
     @test integrate(rational, Composition(ExplicitEuler(), parts)).q[end] ≈
           integrate(rational, LieA()).q[end] rtol=1e-14
 
