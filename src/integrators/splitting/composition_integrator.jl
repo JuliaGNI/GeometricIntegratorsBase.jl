@@ -37,7 +37,8 @@ solutions can differ from one in which another method solves a different vector 
 The integrator takes the keywords `solvers` and `initialguesses`, each a tuple with one entry per
 vector field. An entry `missing` stands for the default of the method, and so does a keyword that is
 not given. The default initial guess of an implicit method needs a problem whose times have a
-floating-point type.
+floating-point type. A method that does not take an integer time step on an `ODEProblem` does not
+take it in a composition either.
 
 Stages `(f, c)` of the splitting method with different numbers of indices and weights, with an index
 of no vector field or with a weight that is not finite raise an `ArgumentError`.

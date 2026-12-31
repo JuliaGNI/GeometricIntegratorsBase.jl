@@ -27,7 +27,7 @@ function initmethod(method::ExactSolution, problem::SubstepProblem)
 end
 
 function Cache{ST}(problem::SubstepProblem, method::ExactSolution; kwargs...) where {ST}
-    SplittingCache{ST}(initial_conditions(problem).q; kwargs...)
+    SplittingCache{ST}(parent(initial_conditions(problem).q); kwargs...)
 end
 
 @inline CacheType(ST, ::SubstepProblem, ::ExactSolution) = SplittingCache{ST}

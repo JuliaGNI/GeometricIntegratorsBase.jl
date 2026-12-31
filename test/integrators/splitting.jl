@@ -243,6 +243,37 @@ end
     @test spans == [(1, 0.0, 0.5), (2, 0.0, 0.25)]
 end
 
+# an array type of its own, which `similar` keeps
+struct Tagged{T, N} <: AbstractArray{T, N}
+    data::Array{T, N}
+end
+Base.size(a::Tagged) = size(a.data)
+Base.getindex(a::Tagged, i::Int...) = a.data[i...]
+Base.setindex!(a::Tagged, x, i::Int...) = (a.data[i...] = x; a)
+Base.similar(::Tagged, ::Type{T}, dims::Dims) where {T} = Tagged(Array{T}(undef, dims))
+
+@testset "Caches in an element type other than that of the problem" begin
+    zerofield(v, t, q, params) = (v .= 0; nothing)
+    zeroflow(q₁, t₁, q₀, t₀, params) = (q₁ .= q₀; nothing)
+    for DT in (Float32, Float64), AT in (Array, Tagged), dims in ((3,), (2, 3))
+        q = AT(ones(DT, dims))
+        prob = SODEProblem((zerofield, zerofield), (zeroflow, zeroflow), (0.0, 1.0), 0.1, q)
+        for (p, m) in ((prob, Splitting([1, 2], [1.0, 1.0])),
+                (SubstepProblem(prob, 1.0, 1), ExactSolution())),
+            ST in TYPES
+
+            c = GIB.Cache{ST}(p, m)
+            @test c isa GIB.CacheType(ST, p, m)
+            @test c.q isa AT{ST}
+            @test c.q == zeros(ST, dims)
+            # the lookup of an integrator by the element type
+            @test GIB.CacheDict(p, m)[ST] isa SplittingCache{ST}
+        end
+        # the cache is storage of its own
+        @test prob.ics.q == ones(DT, dims)
+    end
+end
+
 @testset "Stages of a piece that the problem does not have" begin
     prob = sodeproblem()
     refusal = r"^ArgumentError: the stages of the splitting use piece 3 of a problem with 2 pieces"

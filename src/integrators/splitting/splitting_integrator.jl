@@ -97,17 +97,22 @@ function initmethod(method::Splitting, problem::SODEProblem)
     return method
 end
 
-"Splitting integrator cache."
-struct SplittingCache{DT, AT} <: ODEIntegratorCache{DT}
+"""
+Splitting integrator cache. `SplittingCache{DT}(q₀)` holds an array of zeros with the element type
+`DT`, of the kind and the axes of the array `q₀`.
+"""
+struct SplittingCache{DT, AT <: AbstractArray{DT}} <: ODEIntegratorCache{DT}
     q::AT
 
-    function SplittingCache{DT}(q₀::AT) where {DT, AT <: AbstractArray{DT}}
-        new{DT, AT}(zero(q₀))
+    function SplittingCache{DT}(q₀::AbstractArray) where {DT}
+        q = fill!(similar(q₀, DT), zero(DT))
+        new{DT, typeof(q)}(q)
     end
 end
 
+# `similar` of a state variable is an `Array`, and that of its parent is of the parent's kind.
 function Cache{ST}(problem::SODEProblem, method::Splitting; kwargs...) where {ST}
-    SplittingCache{ST}(initial_conditions(problem).q; kwargs...)
+    SplittingCache{ST}(parent(initial_conditions(problem).q); kwargs...)
 end
 
 @inline CacheType(ST, ::SODEProblem, ::Splitting) = SplittingCache{ST}
