@@ -6,41 +6,92 @@
 [![Coverage](https://codecov.io/gh/JuliaGNI/GeometricIntegratorsBase.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaGNI/GeometricIntegratorsBase.jl)
 [![PkgEval](https://JuliaCI.github.io/NanosoldierReports/pkgeval_badges/G/GeometricIntegratorsBase.svg)](https://JuliaCI.github.io/NanosoldierReports/pkgeval_badges/G/GeometricIntegratorsBase.html)
 
+GeometricIntegratorsBase defines the core interfaces, data structures, and reference integrators
+for geometric numerical integration in the JuliaGNI ecosystem. Built on
+[GeometricBase.jl](https://github.com/JuliaGNI/GeometricBase.jl),
+[GeometricEquations.jl](https://github.com/JuliaGNI/GeometricEquations.jl),
+[GeometricSolutions.jl](https://github.com/JuliaGNI/GeometricSolutions.jl), and
+[GeometricSolvers.jl](https://github.com/JuliaGNI/GeometricSolvers.jl), it provides the shared
+protocol that downstream method packages implement and a conformance test suite to verify them.
 
-## Development
+## Features
 
-### Git hooks
+- **Core integrator and method abstractions**: `GeometricMethod`, `AbstractGeometricIntegrator`,
+  `GeometricIntegrator`, `SolutionStep`, `Cache`, `CacheDict`, `NoCache`, `NoProjection`,
+  `AbstractDiscreteGradient`, and method property predicates (`isexplicit`, `isimplicit`,
+  `issymmetric`, `issymplectic`, `isenergypreserving`, `isstifflyaccurate`, `isodemethod`,
+  `ispodemethod`, `isdaemethod`, `ispoissonmethod`, `ismetriplecticmethod`, and related family
+  traits).
+- **Execution and step-by-step iteration**: `integrate` and `integrate!` with `EnsembleProblem`
+  support (serial and threaded), solver failure handling (`on_failure`), solver status recording
+  (`record`), per-step callbacks (`callback`), and the CommonSolve-compatible public interface
+  (`init`, `step!`, `solve!`, and `IntegratorRun`).
+- **Nonlinear solver and extension protocol**: `default_solver`, `default_options`, `initsolver`,
+  `solve_step!`, `withoutsolver`, `step_parameters`, `memberintegrator`, `solutionstep`, and
+  `reset!` for integrating `GeometricSolvers` into custom methods.
+- **Initial guesses and extrapolation**: `InitialGuess`, `NoInitialGuess`, `EulerExtrapolation`,
+  `MidpointExtrapolation`, `HermiteExtrapolation`, and `NormalizedHermiteExtrapolation` for
+  implicit methods and solution-step history initialization.
+- **Built-in reference integrators**: `ExplicitEuler`, `ImplicitEuler`, `SymplecticEulerMethod`,
+  `SymplecticEulerA`, `SymplecticEulerB`, `ImplicitMidpoint`, and `CrankNicolson`.
+- **Conformance testing**: `GeometricIntegratorsBase.Conformance` (`test_conformance` and
+  `conformance_violations`) checks downstream methods against the package protocol, unsupported
+  problem refusal rules, `Float32` support, and convergence order.
 
-Two hooks live in `.githooks`. They are **not active in a fresh clone** — `core.hooksPath` is local
-configuration and does not travel with a push — so enable them once per clone:
+## Installation
 
-```sh
-git config core.hooksPath .githooks
+GeometricIntegratorsBase requires Julia 1.13 or later. Install it from the Julia package manager:
+
+```julia
+using Pkg
+Pkg.add("GeometricIntegratorsBase")
 ```
 
-**`pre-commit`** acts on **staged `.jl` files only**, and exits immediately when a commit stages
-none, so a documentation- or workflow-only commit is not slowed down by it:
+## Quick Start
 
-- **JuliaFormatter `--check`**, honouring this repository's own `.JuliaFormatter.toml` — **blocks**
-  the commit. Formatting is mechanical and always fixable.
-- **`fatou lint`**, when `fatou` is installed — **advisory only**, and deliberately so: its
-  `unused-import` rule does not follow `include`, so it flags the load-bearing imports of every
-  module file.
-- **`using <Package>`**, which catches a syntax error or a broken `include` — **blocks**.
+Integrate an `ODEProblem` with a built-in method such as `ImplicitMidpoint`:
 
-**`pre-push`** runs the full test suite with `--check-bounds=auto`, but **only when pushing to
-`main` or `master`**; a topic branch is left to CI. It prints nothing for **10–30 minutes**, which
-looks exactly like a network hang and is not one. If you do interrupt it, check for an orphaned
-Julia process that the killed hook left behind.
+```julia
+using GeometricIntegratorsBase
+using GeometricEquations
 
-Either hook can be bypassed for a single command with `--no-verify`, for a change you know it does
-not apply to:
+v(v, t, q, params) = (v[1] = -q[1]; nothing)
+problem = ODEProblem(v, (0.0, 1.0), 0.1, [1.0])
 
-```sh
-git commit --no-verify
-git push --no-verify
+sol = integrate(problem, ImplicitMidpoint())
 ```
 
-The hooks are generated from one shared copy and are byte-identical across the related
-repositories, so edit them there rather than here — a local edit is silently undone by the next
-install.
+To advance a run step by step, use the public `init`, `step!`, and `solve!` functions:
+
+```julia
+using GeometricIntegratorsBase: init, step!, solve!
+
+run = init(problem, ImplicitMidpoint())
+status = step!(run)
+sol = solve!(run)
+```
+
+Pass a `callback` keyword to `integrate` or `integrate!` to inspect progress or record diagnostics
+at each accepted step:
+
+```julia
+sol = integrate(problem, ImplicitMidpoint(); callback = (run, n, status) -> println("step ", n))
+```
+
+## Documentation and Extending
+
+See the [stable documentation](https://JuliaGNI.github.io/GeometricIntegratorsBase.jl/stable/) or
+the [development documentation](https://JuliaGNI.github.io/GeometricIntegratorsBase.jl/dev/) for
+the full API reference and guides:
+
+- **Integrators and callbacks**: see the *Integrators* and *Output during a Run* sections in the
+  documentation for built-in methods and progress callbacks.
+- **Implementing custom methods**: see the *Writing an Integrator* guide for the method protocol,
+  cache and solver hooks, solver failure handling, and ensemble support.
+- **Verifying downstream packages**: run `test_conformance` or `conformance_violations` from
+  `GeometricIntegratorsBase.Conformance` in your package test suite.
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and git
+hooks.
