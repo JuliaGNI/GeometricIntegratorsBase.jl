@@ -3,7 +3,9 @@
   `SplittingCache`, `Composition`, `CompositionIntegrator`, `ExactSolution` and the elementary
   splittings `LieA`, `LieB`, `Strang` and `Marchuk`, with no added dependency, so that a package can
   build a splitting integrator without GeometricIntegrators. A package that defines one of these
-  names itself and re-exports this package must import the name from here instead.
+  names itself and re-exports this package must import the name from here instead: otherwise the two
+  exports conflict, and the name is undefined for its users. GeometricIntegrators 0.22.1 is such a
+  package.
 * **Splitting methods extend `GeometricBase.coefficients`.** `coefficients(splitting, r, T)` returns
   the piece indices and the weights of the stages for `r` pieces, in the floating-point type `T` and
   without stages of zero weight. An invalid `r` or `T` raises an `ArgumentError`.
