@@ -24,9 +24,9 @@ for each splitting step, i.e., the resulting integrator has the form
 In the second constructor, these vectors are constructed from the splitting method and
 the problem, and [`compress_stages`](@ref) merges adjacent stages of one flow.
 
-Each stage solves its flow from the time ``t`` of the start of the step to ``t + c[i] \tau``. A
-splitting has the order of its splitting method only where no ``v_i`` depends on ``t``;
-[`Strang`](@ref) has order 1 on an explicitly time-dependent problem.
+Each stage solves its flow from the time ``t`` of the start of the step to ``t + c[i] \tau``. So
+where a ``v_i`` depends on ``t``, a splitting has in general only order 1, whatever the order of its
+splitting method; [`Strang`](@ref) is an example.
 
 Empty vectors, vectors of different lengths, an index less than 1, and a coefficient that is not
 finite or of no concrete real type raise an `ArgumentError`. So does an integrator for a problem

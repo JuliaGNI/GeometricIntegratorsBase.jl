@@ -57,7 +57,7 @@ The stages of `splitting` for the pieces of `problem`, with weights in the float
 its data.
 """
 function coefficients(problem::SODEProblem, splitting::AbstractSplittingMethod)
-    coefficients(splitting, nsteps(equation(problem)), float(datatype(problem)))
+    coefficients(splitting, nsteps(problem), float(datatype(problem)))
 end
 
 # Refuses stages whose indices and weights do not pair up, or whose indices are not positive.

@@ -35,8 +35,11 @@ approximate method are not one step of the sum of their lengths.
 The integrator takes the keywords `solvers` and `initialguesses`, each a tuple with one entry per
 vector field; the defaults are those of the methods.
 
-As in [`Splitting`](@ref), every substep starts at the time of the start of the step, so a
-composition has the order of its splitting method only where no ``v_i`` depends on ``t``.
+The substeps of a step do not follow each other in time. A substep of the
+[`ExactSolution`](@ref) starts at the time of the start of the step, as in [`Splitting`](@ref). A
+substep of any other method of this package ends at the time of the end of the step. So where a
+``v_i`` depends on ``t``, a composition has in general only order 1, whatever the order of its
+splitting method.
 """
 struct Composition{MT, ST <: AbstractSplittingMethod} <: AbstractCompositionMethod
     methods::MT

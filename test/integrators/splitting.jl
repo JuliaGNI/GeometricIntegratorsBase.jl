@@ -225,8 +225,11 @@ end
     flow(i) = (q₁, t₁, q₀, t₀, params) -> (push!(spans, (i, t₀, t₁)); q₁ .= q₀; nothing)
     zerofield(v, t, q, params) = nothing
     spy = SODEProblem((zerofield, zerofield), (flow(1), flow(2)), (0.0, 0.5), 0.5, [1.0])
-    integrate(spy, Strang())
-    @test spans == [(1, 0.0, 0.25), (2, 0.0, 0.5), (1, 0.0, 0.25)]
+    for m in (Strang(), Composition(Strang()))
+        empty!(spans)
+        integrate(spy, m)
+        @test spans == [(1, 0.0, 0.25), (2, 0.0, 0.5), (1, 0.0, 0.25)]
+    end
 
     # and a stage of zero weight calls no flow
     empty!(spans)
@@ -313,6 +316,29 @@ end
         errors = [error_of(sodeproblem(; timestep = Δt), m) for Δt in (0.1, 0.05, 0.025)]
         ratios = errors[1:2] ./ errors[2:3]
         @test all(r -> isapprox(r, 2^order; atol = 0.1), ratios)
+    end
+end
+
+@testset "Time-dependent pieces" begin
+    # q̇ = 2t with q(1) = 1, and a second piece that does nothing
+    times = Float64[]
+    ramp(v, t, q, params) = (push!(times, t); v .= 2t; nothing)
+    rampflow(q₁, t₁, q₀, t₀, params) = (q₁ .= q₀ .+ t₁^2 .- t₀^2; nothing)
+    rest(v, t, q, params) = (v .= 0; nothing)
+    restflow(q₁, t₁, q₀, t₀, params) = (q₁ .= q₀; nothing)
+    ramped(Δt) = SODEProblem((ramp, rest), (rampflow, restflow), (0.0, 1.0), Δt, [0.0])
+
+    # a substep of the length 1/2 of a method other than the exact solution ends with the step
+    integrate(ramped(1.0), Composition(ExplicitEuler(), Strang()))
+    @test times == [0.5, 0.5]
+
+    # a step of Strang from t adds 2tΔt + Δt²/2 with exact flows and 2tΔt + 3Δt²/2 with implicit
+    # midpoint substeps, not 2tΔt + Δt², so the error is Δt/2 in both cases: the order is 1
+    for (m, sign) in ((Strang(), -1), (Composition(Strang()), -1),
+            (Composition(ImplicitMidpoint(), Strang()), 1)),
+        Δt in (0.1, 0.05)
+
+        @test integrate(ramped(Δt), m).q[end][1] ≈ 1 + sign * Δt / 2
     end
 end
 
