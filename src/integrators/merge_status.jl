@@ -9,7 +9,7 @@ The merged status counts the iterations, the residual evaluations, the Jacobianâ
 and the step-rule failures of both, each count but the iterations saturated at the largest value
 of its field, as in GeometricSolvers, and holds the larger residual norm, `NaN` where either is
 `NaN`. Its code and its other fields are those of `b` where `b` ends the step (`NONFINITE` or
-`SINGULAR`), else those of `a` where `a` failed, else those of `b`. The fold so keeps the code of
+`SINGULAR`), else those of `a` where `a` failed, else those of `b`. So the fold keeps the code of
 the first failure, unless a later solve ends the step: that code replaces it, as in the run loop
 of `integrate!`.
 """
