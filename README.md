@@ -85,9 +85,9 @@ the [development documentation](https://JuliaGNI.github.io/GeometricIntegratorsB
 the full API reference and guides:
 
 - **Integrators and callbacks**: see the *Integrators* and *Output during a Run* sections in the
-  documentation for built-in methods, solver failure handling, and progress callbacks.
+  documentation for built-in methods and progress callbacks.
 - **Implementing custom methods**: see the *Writing an Integrator* guide for the method protocol,
-  cache and solver hooks, and ensemble support.
+  cache and solver hooks, solver failure handling, and ensemble support.
 - **Verifying downstream packages**: run `test_conformance` or `conformance_violations` from
   `GeometricIntegratorsBase.Conformance` in your package test suite.
 
