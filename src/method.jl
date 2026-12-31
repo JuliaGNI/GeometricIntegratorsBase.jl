@@ -60,7 +60,9 @@ step, `true` by default.
 `integrate!` after each step. The values are the variables such as `q̇` of the solution, and an
 initial guess such as `HermiteExtrapolation` reads them from the history. A method that needs none
 of them returns `false`: the run then makes no such evaluation, and these variables are zero. The
-evaluations of a step itself are those of `integrate_step!` and do not depend on this function.
+evaluations of a step itself are those of `integrate_step!` and do not depend on this function. For
+a problem without an initial-guess vector field (`hasinitialguess(problem)` is `false`), other than
+a `DELEProblem`, these variables are zero for every method.
 
 The backward extrapolation that fills the history evaluates the vector fields too. A method that
 does not need it returns `NoExtrapolation()` from [`default_extrapolation`](@ref).
