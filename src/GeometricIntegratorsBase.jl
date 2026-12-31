@@ -59,6 +59,10 @@ public init, step!, solve!, IntegratorRun
 # loop itself builds it with `solutionstep`.
 public solutionstep
 
+# Whether a run evaluates the vector fields at the states of the solution step is public and not
+# exported: a method that reads none of them adds a method to `needs_vectorfields`.
+public needs_vectorfields
+
 # The problem unions of GeometricEquations also cover the constrained variants, that is
 # `AbstractProblemODE` includes `DAEProblem`, `AbstractProblemPODE` includes `PDAEProblem` and
 # `HDAEProblem`, and `AbstractProblemIODE` includes `IDAEProblem` and `LDAEProblem`. An

@@ -1055,3 +1055,55 @@ struct DummyStepDELEMethod <: GeometricIntegratorsBase.DELEMethod end
         @test min_allocated(GeometricIntegratorsBase._compute_vectorfields!, st, prob) == 0
     end
 end
+
+struct OptOutStepMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::OptOutStepMethod) = false
+GeometricIntegratorsBase.default_extrapolation(::OptOutStepMethod) = NoExtrapolation()
+
+@testset "The solution step of a method that needs no vector fields" begin
+    calls = Ref(0)
+    v(v, t, q, params) = (calls[] += 1; v[1] = 1 + q[1]; nothing)
+    prob = ODEProblem(v, (0.0, 1.0), 0.1, [0.5])
+    int = GeometricIntegrator(prob, OptOutStepMethod())
+    init_state = State(TimeVariable(0.0),
+        (q = StateVariable([0.5]), q̇ = VectorfieldVariable([NaN])))
+
+    solstep = GeometricIntegratorsBase.solutionstep(int, init_state)
+    @test calls[] == 0
+    for i in 0:2
+        @test state(solstep, i).q == [0.5]
+        @test all(iszero, state(solstep, i).q̇)
+    end
+
+    # an extrapolation that the caller asks for runs, and the vector fields stay zero
+    solstep = GeometricIntegratorsBase.solutionstep(int, init_state;
+        extrap = MidpointExtrapolation())
+    @test calls[] > 0
+    @test state(solstep, 2).q[1] < state(solstep, 1).q[1] < 0.5
+    @test all(i -> all(iszero, state(solstep, i).q̇), 0:2)
+
+    # `initialize!` clears the vector fields of the history with `compute_vf = false`, and
+    # evaluates them by default
+    foreach(i -> state(solstep, i).q̇ .= NaN, 0:2)
+    calls[] = 0
+    GeometricIntegratorsBase.initialize!(solstep, prob, NoExtrapolation(); compute_vf = false)
+    @test calls[] == 0
+    @test all(i -> all(iszero, state(solstep, i).q̇), 1:2)
+    GeometricIntegratorsBase.initialize!(solstep, prob, NoExtrapolation())
+    @test calls[] == 2
+    @test all(i -> state(solstep, i).q̇ == [1.5], 1:2)
+
+    # the solution step of a `DELEProblem` takes the same path
+    dele = deleproblem_midpoint()
+    dele_step = GeometricIntegratorsBase.solutionstep(
+        GeometricIntegrator(dele, OptOutStepMethod()), initialstate(dele))
+    @test all(iszero, state(dele_step, 0).q̇)
+    @test state(dele_step, 1).q == initial_conditions(dele).q̄
+
+    @testset "_zero_vectorfields! allocates nothing in $(T)" for T in (Float64, Float32)
+        st = state(SolutionStep(ODEProblem(v, (zero(T), one(T)), T(0.1), [T(0.5)])), 0)
+        st.q̇ .= NaN
+        @test min_allocated(GeometricIntegratorsBase._zero_vectorfields!, st) == 0
+        @test st.q̇ == [zero(T)]
+    end
+end

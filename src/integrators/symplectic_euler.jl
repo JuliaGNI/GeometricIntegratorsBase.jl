@@ -19,6 +19,8 @@ isimplicit(method::SymplecticEulerMethod) = false
 issymmetric(method::SymplecticEulerMethod) = false
 issymplectic(method::SymplecticEulerMethod) = true
 
+default_extrapolation(::SymplecticEulerMethod) = NoExtrapolation()
+
 @doc raw"""
 Symplectic Euler-A Method for separable Hamiltonians.
 

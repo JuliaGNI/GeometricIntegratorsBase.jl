@@ -19,6 +19,7 @@ struct TestMethod <: GeometricMethod end
 @test default_iguess(TestMethod()) == NoInitialGuess()
 @test default_projection(TestMethod()) == NoProjection()
 @test default_extrapolation(TestMethod()) == MidpointExtrapolation()
+@test GeometricIntegratorsBase.needs_vectorfields(TestMethod()) === true
 
 @test isodemethod(TestMethod) == isodemethod(TestMethod()) == false
 @test ispodemethod(TestMethod) == ispodemethod(TestMethod()) == false
@@ -79,6 +80,10 @@ function GeometricIntegratorsBase.default_extrapolation(::WrongExtrapolationMeth
 end
 struct WrongInitmethodMethod <: GeometricMethod end
 GeometricIntegratorsBase.initmethod(::WrongInitmethodMethod) = 0
+struct WrongNeedsVectorfieldsMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::WrongNeedsVectorfieldsMethod) = nothing
+struct OptOutNeedsVectorfieldsMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::OptOutNeedsVectorfieldsMethod) = false
 
 struct AnyNullvectorTableauMethod <: GeometricMethod end
 GeometricIntegratorsBase.nullvector(::AnyNullvectorTableauMethod) = 1.5
@@ -102,6 +107,9 @@ function GeometricIntegratorsBase.default_projection(::AllDefaultsThrowMethod)
 end
 function GeometricIntegratorsBase.default_extrapolation(::AllDefaultsThrowMethod)
     error("default_extrapolation")
+end
+function GeometricIntegratorsBase.needs_vectorfields(::AllDefaultsThrowMethod)
+    error("needs_vectorfields")
 end
 
 struct InterruptingDefaultMethod <: GeometricMethod end
@@ -174,15 +182,19 @@ end
         WrongIguessMethod => :default_iguess,
         WrongProjectionMethod => :default_projection,
         WrongExtrapolationMethod => :default_extrapolation,
-        WrongInitmethodMethod => :initmethod
+        WrongInitmethodMethod => :initmethod,
+        WrongNeedsVectorfieldsMethod => :needs_vectorfields
     )
         v = GeometricBase.interface_violations(M())
         @test fk(v) == [(f, :type)]
     end
     @test only(GeometricBase.interface_violations(WrongSolverMethod())).detail ==
           "answers a value of type Int64"
+    @test only(GeometricBase.interface_violations(WrongNeedsVectorfieldsMethod())).detail ==
+          "answers a value of type Nothing"
     # `nullvector` and `tableau` have no type rule.
     @test isempty(GeometricBase.interface_violations(AnyNullvectorTableauMethod()))
+    @test isempty(GeometricBase.interface_violations(OptOutNeedsVectorfieldsMethod()))
     @test isempty(GeometricBase.interface_violations(TestMethod()))
 end
 
@@ -214,7 +226,7 @@ end
     @test fk(v) == [(:nullvector, :throws), (:default_solver, :throws)]
     @test v[1].detail == "throws ErrorException"
     defaults = (:initmethod, :nullvector, :tableau, :default_solver, :default_iguess,
-        :default_projection, :default_extrapolation)
+        :default_projection, :default_extrapolation, :needs_vectorfields)
     v = GeometricBase.interface_violations(AllDefaultsThrowMethod())
     @test fk(v) == [(f, :throws) for f in defaults]
 end
@@ -260,6 +272,22 @@ end
     for m in (ExplicitEuler(), ImplicitEuler(), ImplicitMidpoint(), CrankNicolson(),
         SymplecticEulerA(), SymplecticEulerB(), NoProjection())
         @test isempty(GeometricBase.interface_violations(m))
+    end
+end
+
+@testset "the vector fields and the extrapolation of a run" begin
+    @test Base.ispublic(GeometricIntegratorsBase, :needs_vectorfields)
+    @test !Base.isexported(GeometricIntegratorsBase, :needs_vectorfields)
+    @test Docs.hasdoc(GeometricIntegratorsBase, :needs_vectorfields)
+
+    # the explicit methods read no history, and their solutions still hold the vector fields
+    for m in (ExplicitEuler(), SymplecticEulerA(), SymplecticEulerB())
+        @test default_extrapolation(m) isa NoExtrapolation
+        @test GeometricIntegratorsBase.needs_vectorfields(m) === true
+    end
+    for m in (ImplicitEuler(), ImplicitMidpoint(), CrankNicolson())
+        @test default_extrapolation(m) == MidpointExtrapolation()
+        @test GeometricIntegratorsBase.needs_vectorfields(m) === true
     end
 end
 

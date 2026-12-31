@@ -13,6 +13,8 @@ isimplicit(method::ExplicitEuler) = false
 issymmetric(method::ExplicitEuler) = false
 issymplectic(method::ExplicitEuler) = false
 
+default_extrapolation(::ExplicitEuler) = NoExtrapolation()
+
 @doc raw"""
 Explicit Euler integrator cache.
 """

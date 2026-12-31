@@ -44,9 +44,30 @@ is why it is the default.
 It is dispatched on the method rather than fixed so that a family of methods for which running the
 problem backwards is not meaningful can say so. A stochastic problem is the case in point — its
 past is not a function of its present, so there is nothing to extrapolate to, and such a method
-returns `NoExtrapolation()`, which copies the initial state into the history slots instead.
+returns `NoExtrapolation()`, which copies the initial state into the history slots instead. A method
+that reads no history, such as [`ExplicitEuler`](@ref), returns it too, and saves the evaluations of
+the extrapolation.
 """
 default_extrapolation(::GeometricMethod) = MidpointExtrapolation(default_extrapolation_stages)
+
+"""
+    needs_vectorfields(method)
+
+Whether a run of `method` evaluates the vector fields of the problem at the states of the solution
+step, `true` by default.
+
+`solutionstep` evaluates them at the initial state and at each state of the history, and
+`integrate!` after each step. The values are the variables such as `q̇` of the solution, and an
+initial guess such as `HermiteExtrapolation` reads them from the history. A method that needs none
+of them returns `false`: the run then makes no such evaluation, and these variables are zero. The
+evaluations of a step itself are those of `integrate_step!` and do not depend on this function. For
+a problem without an initial-guess vector field (`hasinitialguess(problem)` is `false`), other than
+a `DELEProblem`, these variables are zero for every method.
+
+The backward extrapolation that fills the history evaluates the vector fields too. A method that
+does not need it returns `NoExtrapolation()` from [`default_extrapolation`](@ref).
+"""
+needs_vectorfields(::GeometricMethod) = true
 
 isodemethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
 ispodemethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
@@ -95,7 +116,7 @@ Return `true` if `method` (a [`GeometricMethod`](@ref) instance or type) integra
 ismetriplecticmethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
 
 const METHOD_DEFAULTS = (initmethod, nullvector, tableau, default_solver, default_iguess,
-    default_projection, default_extrapolation)
+    default_projection, default_extrapolation, needs_vectorfields)
 
 const METHOD_FAMILIES = (ODEMethod => isodemethod, PODEMethod => ispodemethod,
     HODEMethod => ishodemethod, IODEMethod => isiodemethod, LODEMethod => islodemethod,
@@ -110,16 +131,17 @@ The violations of the contract of `GeometricMethod` by `method`, in the form of
 `GeometricBase.interface_violations`. The entries of the method for `AbstractMethod`, which checks
 the ten properties of GeometricBase and receives `include_missing`, come first. The entries of the
 defaults of `GeometricMethod` that take no problem follow, in the order `initmethod`,
-`nullvector`, `tableau`, `default_solver`, `default_iguess`, `default_projection` and
-`default_extrapolation`, each called on `method`, and then the entry of the family trait:
+`nullvector`, `tableau`, `default_solver`, `default_iguess`, `default_projection`,
+`default_extrapolation` and `needs_vectorfields`, each called on `method`, and then the entry of
+the family trait:
 
 - `:throws`: the call throws; `detail` names the exception's type. An `InterruptException` is
   thrown again.
 - `:type`: `initmethod` answers other than a `GeometricMethod`, `default_solver` neither
   `nothing` nor a `GeometricSolvers.NonlinearMethod`, `default_iguess` neither an
-  `InitialGuess` nor an `Extrapolation`, `default_projection` other than a `ProjectionMethod`, or
-  `default_extrapolation` other than an `Extrapolation`; `detail` names the type of the answer.
-  `nullvector` and `tableau` have no type rule.
+  `InitialGuess` nor an `Extrapolation`, `default_projection` other than a `ProjectionMethod`,
+  `default_extrapolation` other than an `Extrapolation`, or `needs_vectorfields` other than a
+  `Bool`; `detail` names the type of the answer. `nullvector` and `tableau` have no type rule.
 - `:value`: `method` is a subtype of one of the twelve family types, such as `ODEMethod`, and the
   trait of that family, such as `isodemethod`, answers other than `true`; `detail` names the
   family. The other eleven traits have no rule, because a method may be implemented for more kinds
@@ -168,7 +190,8 @@ function default_has_type(f, answer)
     f === default_solver ? answer isa Union{Nothing, GeometricSolvers.NonlinearMethod} :
     f === default_iguess ? answer isa Union{InitialGuess, Extrapolation} :
     f === default_projection ? answer isa ProjectionMethod :
-    f === default_extrapolation ? answer isa Extrapolation : true
+    f === default_extrapolation ? answer isa Extrapolation :
+    f === needs_vectorfields ? answer isa Bool : true
 end
 
 isexplicit(::GeometricMethod) = missing
