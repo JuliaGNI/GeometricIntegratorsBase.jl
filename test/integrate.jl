@@ -490,7 +490,8 @@ end
 # one of them under another name, and each function is forwarded once
 const Unwrapped = (integrate_step!, integrate!, integrate, init, step!, solve!)
 const NoMethodUnwrapped = (
-    GeometricIntegratorsBase.method, GeometricIntegratorsBase.stepname)
+    GeometricIntegratorsBase.method, GeometricIntegratorsBase.stepname,
+    GeometricIntegratorsBase._needs_vectorfields)
 const Forwarded = Set{Function}()
 for s in names(GeometricIntegratorsBase; all = true, imported = true)
     isdefined(GeometricIntegratorsBase, s) || continue
@@ -1457,7 +1458,7 @@ end
 end
 
 # A minimal method that advances q without using `initialguess(prob).v` and leaves a non-zero /
-# NaN sentinel in `sol.q̇` so `integrate!` must overwrite it via `_compute_vectorfields!`.
+# NaN sentinel in `sol.q̇` so `integrate!` must overwrite it via `_update_vectorfields!`.
 struct SentinelStepMethod <: GeometricMethod end
 function GeometricIntegratorsBase.integrate_step!(
         sol, history, params, int::GeometricIntegrator{<:SentinelStepMethod})
@@ -1524,4 +1525,78 @@ end
     q_end = sol_ig.q[end]
     @test isapprox(sol_ig.q̇[end], [q_end[2] / pars.m, -pars.k * q_end[1]];
         rtol = 8 * eps(Float64))
+end
+
+# A method that reads no vector field of the problem: it moves q by a constant and writes `NaN`
+# into the vector fields of the state, which the run must clear.
+struct OptOutMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::OptOutMethod) = false
+GeometricIntegratorsBase.default_extrapolation(::OptOutMethod) = NoExtrapolation()
+function GeometricIntegratorsBase.integrate_step!(
+        sol, history, params, int::GeometricIntegrator{<:OptOutMethod})
+    sol.q .+= GeometricIntegratorsBase.timestep(int)
+    foreach(v -> fill!(v, NaN), values(GeometricIntegratorsBase.vectorfield(sol)))
+    return nothing
+end
+
+@testset "The vector fields that a run evaluates" begin
+    calls = Ref(0)
+    ode_v(v, t, q, params) = (calls[] += 1; v[1] = -q[1]; nothing)
+    hode_v(v, t, q, p, params) = (calls[] += 1; v[1] = p[1]; nothing)
+    hode_f(f, t, q, p, params) = (calls[] += 1; f[1] = -q[1]; nothing)
+    energy(t, q, p, params) = (q[1]^2 + p[1]^2) / 2
+    N = 10
+    ode(T; n = N) = ODEProblem(ode_v, (zero(T), n * T(0.1)), T(0.1), [one(T)])
+    hode(T; n = N) = HODEProblem(
+        hode_v, hode_f, energy, (zero(T), n * T(0.1)), T(0.1), [one(T)], [T(0.5)])
+    function counted(prob, m)
+        calls[] = 0
+        sol = integrate(prob, m)
+        return calls[], sol
+    end
+
+    @testset "None for a method that opts out in $(T)" for T in (Float64, Float32)
+        n, sol = counted(ode(T), OptOutMethod())
+        @test n == 0
+        @test sol.retcode === RC.Success
+        @test ntime(sol) == N
+        @test sol.q[end] ≈ [T(2)]
+        @test eltype(sol.q[end]) === T
+        @test all(i -> all(iszero, sol.q̇[i]), 0:ntime(sol))
+
+        n, sol = counted(hode(T), OptOutMethod())
+        @test n == 0
+        @test sol.retcode === RC.Success
+        @test ntime(sol) == N
+        @test sol.q[end] ≈ [T(2)]
+        @test all(i -> all(iszero, sol.q̇[i]) && all(iszero, sol.ṗ[i]), 0:ntime(sol))
+
+        # zero allocations per step
+        for mkprob in (ode, hode)
+            prob = mkprob(T; n = 100)
+            int = GeometricIntegrator(prob, OptOutMethod())
+            sol = GeometricSolution(prob)
+            steps!(s, i, n) = integrate!(s, i, 1, n)
+            b₁ = min_allocated(steps!, sol, int, 50)
+            b₂ = min_allocated(steps!, sol, int, 100)
+            @test abs(b₂ - b₁) ≤ 16
+        end
+    end
+
+    # an explicit method evaluates the vector field at the initial state, at the two states of the
+    # history, and in and after each step, and none in an extrapolation
+    n, sol = counted(ode(Float64), ExplicitEuler())
+    @test n == 2N + 3
+    @test all(i -> isapprox(sol.q̇[i], -sol.q[i]; rtol = 8 * eps(Float64)), 1:ntime(sol))
+    for m in (SymplecticEulerA(), SymplecticEulerB())
+        n, sol = counted(hode(Float64), m)
+        @test n == 2 * (2N + 3)
+        @test all(i -> isapprox(sol.q̇[i], sol.p[i]; rtol = 8 * eps(Float64)), 1:ntime(sol))
+        @test all(i -> isapprox(sol.ṗ[i], -sol.q[i]; rtol = 8 * eps(Float64)), 1:ntime(sol))
+    end
+
+    # an integrator to which no method of `method` applies takes the default
+    int = GeometricIntegrator(ode(Float64), OptOutMethod())
+    @test GeometricIntegratorsBase._needs_vectorfields(int) === false
+    @test GeometricIntegratorsBase._needs_vectorfields(NoMethod(int)) === true
 end

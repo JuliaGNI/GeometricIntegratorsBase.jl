@@ -52,6 +52,7 @@ ProjectionMethod
 GeometricIntegrator
 CacheDict
 default_extrapolation
+needs_vectorfields
 ispoissonmethod
 ismetriplecticmethod
 internal_variables(::GeometricIntegrator)
