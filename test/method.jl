@@ -80,6 +80,10 @@ function GeometricIntegratorsBase.default_extrapolation(::WrongExtrapolationMeth
 end
 struct WrongInitmethodMethod <: GeometricMethod end
 GeometricIntegratorsBase.initmethod(::WrongInitmethodMethod) = 0
+struct WrongNeedsVectorfieldsMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::WrongNeedsVectorfieldsMethod) = nothing
+struct OptOutNeedsVectorfieldsMethod <: GeometricMethod end
+GeometricIntegratorsBase.needs_vectorfields(::OptOutNeedsVectorfieldsMethod) = false
 
 struct AnyNullvectorTableauMethod <: GeometricMethod end
 GeometricIntegratorsBase.nullvector(::AnyNullvectorTableauMethod) = 1.5
@@ -103,6 +107,9 @@ function GeometricIntegratorsBase.default_projection(::AllDefaultsThrowMethod)
 end
 function GeometricIntegratorsBase.default_extrapolation(::AllDefaultsThrowMethod)
     error("default_extrapolation")
+end
+function GeometricIntegratorsBase.needs_vectorfields(::AllDefaultsThrowMethod)
+    error("needs_vectorfields")
 end
 
 struct InterruptingDefaultMethod <: GeometricMethod end
@@ -175,15 +182,19 @@ end
         WrongIguessMethod => :default_iguess,
         WrongProjectionMethod => :default_projection,
         WrongExtrapolationMethod => :default_extrapolation,
-        WrongInitmethodMethod => :initmethod
+        WrongInitmethodMethod => :initmethod,
+        WrongNeedsVectorfieldsMethod => :needs_vectorfields
     )
         v = GeometricBase.interface_violations(M())
         @test fk(v) == [(f, :type)]
     end
     @test only(GeometricBase.interface_violations(WrongSolverMethod())).detail ==
           "answers a value of type Int64"
+    @test only(GeometricBase.interface_violations(WrongNeedsVectorfieldsMethod())).detail ==
+          "answers a value of type Nothing"
     # `nullvector` and `tableau` have no type rule.
     @test isempty(GeometricBase.interface_violations(AnyNullvectorTableauMethod()))
+    @test isempty(GeometricBase.interface_violations(OptOutNeedsVectorfieldsMethod()))
     @test isempty(GeometricBase.interface_violations(TestMethod()))
 end
 
@@ -215,7 +226,7 @@ end
     @test fk(v) == [(:nullvector, :throws), (:default_solver, :throws)]
     @test v[1].detail == "throws ErrorException"
     defaults = (:initmethod, :nullvector, :tableau, :default_solver, :default_iguess,
-        :default_projection, :default_extrapolation)
+        :default_projection, :default_extrapolation, :needs_vectorfields)
     v = GeometricBase.interface_violations(AllDefaultsThrowMethod())
     @test fk(v) == [(f, :throws) for f in defaults]
 end

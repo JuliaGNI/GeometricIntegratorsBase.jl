@@ -116,7 +116,7 @@ Return `true` if `method` (a [`GeometricMethod`](@ref) instance or type) integra
 ismetriplecticmethod(::Union{GeometricMethod, Type{<:GeometricMethod}}) = false
 
 const METHOD_DEFAULTS = (initmethod, nullvector, tableau, default_solver, default_iguess,
-    default_projection, default_extrapolation)
+    default_projection, default_extrapolation, needs_vectorfields)
 
 const METHOD_FAMILIES = (ODEMethod => isodemethod, PODEMethod => ispodemethod,
     HODEMethod => ishodemethod, IODEMethod => isiodemethod, LODEMethod => islodemethod,
@@ -131,16 +131,17 @@ The violations of the contract of `GeometricMethod` by `method`, in the form of
 `GeometricBase.interface_violations`. The entries of the method for `AbstractMethod`, which checks
 the ten properties of GeometricBase and receives `include_missing`, come first. The entries of the
 defaults of `GeometricMethod` that take no problem follow, in the order `initmethod`,
-`nullvector`, `tableau`, `default_solver`, `default_iguess`, `default_projection` and
-`default_extrapolation`, each called on `method`, and then the entry of the family trait:
+`nullvector`, `tableau`, `default_solver`, `default_iguess`, `default_projection`,
+`default_extrapolation` and `needs_vectorfields`, each called on `method`, and then the entry of
+the family trait:
 
 - `:throws`: the call throws; `detail` names the exception's type. An `InterruptException` is
   thrown again.
 - `:type`: `initmethod` answers other than a `GeometricMethod`, `default_solver` neither
   `nothing` nor a `GeometricSolvers.NonlinearMethod`, `default_iguess` neither an
-  `InitialGuess` nor an `Extrapolation`, `default_projection` other than a `ProjectionMethod`, or
-  `default_extrapolation` other than an `Extrapolation`; `detail` names the type of the answer.
-  `nullvector` and `tableau` have no type rule.
+  `InitialGuess` nor an `Extrapolation`, `default_projection` other than a `ProjectionMethod`,
+  `default_extrapolation` other than an `Extrapolation`, or `needs_vectorfields` other than a
+  `Bool`; `detail` names the type of the answer. `nullvector` and `tableau` have no type rule.
 - `:value`: `method` is a subtype of one of the twelve family types, such as `ODEMethod`, and the
   trait of that family, such as `isodemethod`, answers other than `true`; `detail` names the
   family. The other eleven traits have no rule, because a method may be implemented for more kinds
@@ -189,7 +190,8 @@ function default_has_type(f, answer)
     f === default_solver ? answer isa Union{Nothing, GeometricSolvers.NonlinearMethod} :
     f === default_iguess ? answer isa Union{InitialGuess, Extrapolation} :
     f === default_projection ? answer isa ProjectionMethod :
-    f === default_extrapolation ? answer isa Extrapolation : true
+    f === default_extrapolation ? answer isa Extrapolation :
+    f === needs_vectorfields ? answer isa Bool : true
 end
 
 isexplicit(::GeometricMethod) = missing
