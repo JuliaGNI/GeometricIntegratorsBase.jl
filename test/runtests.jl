@@ -21,6 +21,7 @@ if "core" in GROUPS
     @safetestset "Implicit midpoint" include("integrators/implicit_midpoint.jl")
     @safetestset "Crank-Nicolson" include("integrators/crank_nicolson.jl")
     @safetestset "Splitting and composition" include("integrators/splitting.jl")
+    @safetestset "Composition on one vector field and allocations" include("integrators/composition.jl")
     @safetestset "Conformance" include("conformance.jl")
 end
 if "slow" in GROUPS

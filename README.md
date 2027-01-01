@@ -37,6 +37,8 @@ protocol that downstream method packages implement and a conformance test suite 
 - **Splitting and composition of an `SODEProblem`**: `Splitting` with the exact solution of each
   piece, `Composition` with any integrators of the pieces, the elementary splittings `LieA`,
   `LieB`, `Strang`, and `Marchuk`, and `AbstractSplittingMethod` for further splitting methods.
+  On a problem with one vector field, such as an `ODEProblem`, `Composition` composes the steps of
+  one method.
 - **Conformance testing**: `GeometricIntegratorsBase.Conformance` (`test_conformance` and
   `conformance_violations`) checks downstream methods against the package protocol, unsupported
   problem refusal rules, `Float32` support, and convergence order.

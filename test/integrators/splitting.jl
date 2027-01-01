@@ -4,16 +4,13 @@ using GeometricSolutions
 using Test
 
 import GeometricBase
-import GeometricSolvers
 
 using GeometricIntegratorsBase: compress_stages, merge_status, memberintegrator, subints
 
-include("../helpers/allocations.jl")
 include("../helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
+include("../helpers/splitting.jl")
 
-const GIB = GeometricIntegratorsBase
-const GS = GeometricSolvers
 const RC = GeometricSolutions.ReturnCode
 const TYPES = (Float32, Float64, BigFloat)
 const ELEMENTARY = (LieA(), LieB(), Strang(), Marchuk())
@@ -21,25 +18,10 @@ const ELEMENTARY = (LieA(), LieB(), Strang(), Marchuk())
 # a splitting method without a method of `coefficients`
 struct NoCoefficients <: AbstractSplittingMethod end
 
-# a splitting method that returns the stages it holds, for every number of pieces
-struct FixedStages <: AbstractSplittingMethod
-    f::Vector{Int}
-    c::Vector{Float64}
-end
-function GeometricBase.coefficients(m::FixedStages, ::Int, ::Type{T} = Float64) where {T}
-    (m.f, T.(m.c))
-end
-
 # the Lie splitting of two pieces with three equal substeps of the first piece
 struct Thirds <: AbstractSplittingMethod end
 function GeometricBase.coefficients(::Thirds, ::Int, ::Type{T} = Float64) where {T}
     ([1, 1, 1, 2], [fill(one(T) / 3, 3); one(T)])
-end
-
-# the oscillator with its data, its time and its parameters in `T`
-function oscillator(::Type{T}; timestep = T(1) / 10) where {T}
-    sodeproblem(T.(HarmonicOscillator.x₀); timespan = (zero(T), one(T)), timestep,
-        parameters = (m = one(T), k = one(T) / 2, ω = sqrt(one(T) / 2)))
 end
 
 # the exact solution of `prob`, from the ODE with the same data
@@ -55,17 +37,6 @@ error_of(prob, method) = relative_maximum_error(integrate(prob, method), referen
 function warnings_of(f)
     logs, _ = Test.collect_test_logs(f; min_level = Base.CoreLogging.Warn)
     return logs
-end
-
-quiet(f) = Base.CoreLogging.with_logger(f, Base.CoreLogging.NullLogger())
-
-# A status of the code `code` with `iterations` iterations; the other fields are set so that the
-# kept status of a merge shows in its `stepnorm`.
-function status(code, iterations, ::Type{R} = Float64; f_calls = 1, fnorm = 0,
-        step_failures = 0, jvp_calls = 0) where {R}
-    GS.SolverStatus{R}(code, Int16(f_calls), Int32(iterations), R(fnorm), R(iterations),
-        Int32(step_failures), false, false, Int16(jvp_calls), Int32(-1), R(NaN), R(NaN),
-        R(NaN), false, false)
 end
 
 @testset "Names, ownership and types" begin
@@ -127,6 +98,18 @@ end
         ExactSolution())
         @test GeometricBase.interface_violations(m) == []
         @test default_extrapolation(m) isa NoExtrapolation
+        @test GIB.needs_vectorfields(m) === false
+    end
+
+    # a composition needs the vector fields where one of its methods does
+    for (methods, needed) in (((ExactSolution(), ExactSolution()), false),
+        ((ExactSolution(), ImplicitMidpoint()), true),
+        ((ImplicitMidpoint(), ExactSolution()), true),
+        (ImplicitMidpoint(), true), (Composition(Strang()), false),
+        (Composition(ImplicitMidpoint(), Strang()), true))
+        m = Composition(methods, Strang())
+        @test GIB.needs_vectorfields(m) === needed
+        @test GeometricBase.interface_violations(m) == []
     end
     for m in (Splitting([1, 2], [0.5, 0.5]), ExactSolution())
         @test GeometricBase.isexplicit(m) === true
@@ -439,35 +422,6 @@ end
     end
 end
 
-# the constant vector field `N` and its exact flow, of a type of its own for each `N`
-struct Shift{N} <: Function end
-(::Shift{N})(v, t, q, params) where {N} = (v .= N; nothing)
-(::Shift{N})(q₁, t₁, q₀, t₀, params) where {N} = (q₁ .= q₀ .+ (t₁ - t₀) * N; nothing)
-
-@testset "Allocations of a step in $(T)" for T in (Float32, Float64)
-    function shifted(r)
-        shifts = ntuple(i -> Shift{i}(), r)
-        SODEProblem(shifts, shifts, (zero(T), one(T)), T(0.1), zeros(T, 2);
-            v̄ = Shift{sum(1:r)}())
-    end
-    implicit = Composition(ImplicitMidpoint(), Strang())
-    explicit = Composition(ExplicitEuler(), Strang())
-    # 20 pieces are 39 substeps with exact flows and 40 with explicit Euler
-    for (prob, approximate) in (
-            (oscillator(T), implicit), (shifted(5), implicit), (shifted(20), explicit)),
-        m in (Strang(), Composition(Strang()), approximate)
-
-        int = GeometricIntegrator(prob, m)
-        solstep = GIB.solutionstep(int, GeometricSolution(prob)[0])
-        @test min_allocated(integrate_step!, current(solstep), history(solstep),
-            parameters(solstep), int) == 0
-    end
-    @test min_allocated(collect, 1:4) > 0
-    # the pieces add up to the shift by the sum of their indices, 15 and 210
-    @test integrate(shifted(5), Strang()).q[end] ≈ T[15, 15]
-    @test integrate(shifted(20), explicit).q[end] ≈ T[210, 210]
-end
-
 @testset "Stages of a composition" begin
     prob = sodeproblem()
     pieces(int) = [GIB.problem(sub).index for sub in subints(int)]
@@ -669,30 +623,9 @@ end
         prob, Composition(Unreported(), LieA()))
 end
 
-# an explicit Euler method whose cache carries a quarter of the last update into the next step,
-# so that a run from a stale carry gives other states
-struct CarryEuler <: GIB.ODEMethod end
-struct CarryCache{DT} <: GIB.ODEIntegratorCache{DT}
-    v::Vector{DT}
-    carry::Vector{DT}
-end
-function GIB.Cache{ST}(problem::SubstepProblem, ::CarryEuler; kwargs...) where {ST}
-    q = initial_conditions(problem).q
-    CarryCache{ST}(zeros(ST, axes(q)), zeros(ST, axes(q)))
-end
-GIB.CacheType(ST, ::SubstepProblem, ::CarryEuler) = CarryCache{ST}
-GIB.reset!(c::CarryCache) = (c.carry .= 0; nothing)
-function GIB.integrate_step!(sol, history, params, int::GeometricIntegrator{<:CarryEuler})
-    c, h = GIB.cache(int), timestep(int)
-    GIB.equations(int).v(c.v, sol.t - h, sol.q, params)
-    c.carry .= h .* c.v .+ c.carry
-    sol.q .+= c.carry
-    c.carry ./= 4
-    return nothing
-end
-
-@testset "Repeated runs of a composition" begin
-    int = GeometricIntegrator(sodeproblem(), Composition(CarryEuler(), Strang()))
+@testset "Repeated runs of a composition: $(name)" for (name, prob) in (
+    ("SODE", sodeproblem()), ("ODE", odeproblem()))
+    int = GeometricIntegrator(prob, Composition(CarryEuler(), Strang()))
     first = integrate(int)
     @test any(sub -> !all(iszero, GIB.cache(sub).carry), subints(int))
     second = integrate(int)
@@ -734,4 +667,24 @@ end
         @test parent(GIB.problem(b)) === members[2]
         @test timestep(a) == timestep(b)
     end
+end
+
+@testset "Vector-field evaluations of a splitting" begin
+    calls = Ref(0)
+    counted(v, t, q, params) = (
+        calls[] += 1; HarmonicOscillator.oscillator_ode_v(v, t, q, params))
+    prob = SODEProblem(
+        (HarmonicOscillator.oscillator_sode_v_1, HarmonicOscillator.oscillator_sode_v_2),
+        (HarmonicOscillator.oscillator_sode_q_1, HarmonicOscillator.oscillator_sode_q_2),
+        HarmonicOscillator.timespan, HarmonicOscillator.Δt, HarmonicOscillator.x₀;
+        v̄ = counted, parameters = HarmonicOscillator.default_parameters)
+    for m in (Strang(), Splitting([1, 2, 1], [0.5, 1.0, 0.5]), Composition(Strang()))
+        calls[] = 0
+        sol = integrate(prob, m)
+        @test calls[] == 0
+        ordinary = integrate(sodeproblem(), m)
+        @test all(n -> sol.q[n] == ordinary.q[n], 0:ntime(prob))
+    end
+    integrate(prob, Composition((ExactSolution(), ImplicitMidpoint()), Strang()))
+    @test calls[] > 0
 end
