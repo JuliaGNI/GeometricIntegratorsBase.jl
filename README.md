@@ -34,6 +34,9 @@ protocol that downstream method packages implement and a conformance test suite 
   implicit methods and solution-step history initialization.
 - **Built-in reference integrators**: `ExplicitEuler`, `ImplicitEuler`, `SymplecticEulerMethod`,
   `SymplecticEulerA`, `SymplecticEulerB`, `ImplicitMidpoint`, and `CrankNicolson`.
+- **Splitting and composition of an `SODEProblem`**: `Splitting` with the exact solution of each
+  piece, `Composition` with any integrators of the pieces, the elementary splittings `LieA`,
+  `LieB`, `Strang`, and `Marchuk`, and `AbstractSplittingMethod` for further splitting methods.
 - **Conformance testing**: `GeometricIntegratorsBase.Conformance` (`test_conformance` and
   `conformance_violations`) checks downstream methods against the package protocol, unsupported
   problem refusal rules, `Float32` support, and convergence order.

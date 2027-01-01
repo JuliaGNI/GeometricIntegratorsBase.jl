@@ -233,6 +233,19 @@ end
     end
 end
 
+@testset "The splitting and composition methods conform" begin
+    split32 = sodeproblem(Float32.(HarmonicOscillator.x₀))
+    implicit = Composition((ImplicitMidpoint(), ImplicitMidpoint()), Strang())
+    for (method, order) in ((LieA(), 1), (LieB(), 1), (Strang(), 2), (Marchuk(), 2),
+        (Splitting([1, 2], [1.0, 1.0]), 1), (Composition(Strang()), 2), (implicit, 2))
+        v = conformance_violations(method, [sodeproblem(), split32];
+            unsupported = [oscillator(k, Float64) for k in KINDS],
+            convergence = (; order, problem = Δt -> sodeproblem(; timestep = Δt),
+                reference = prob -> exact_solution(odeproblem(; timestep = timestep(prob)))))
+        @test v == []
+    end
+end
+
 @testset "Each defect gives its violation" begin
     @test kinds(conformance_violations(ExplicitEuler(), ODES;
         convergence = convergence_of(:ode; order = 2))) == [:order]

@@ -20,6 +20,7 @@ if "core" in GROUPS
     @safetestset "Symplectic Euler" include("integrators/symplectic_euler.jl")
     @safetestset "Implicit midpoint" include("integrators/implicit_midpoint.jl")
     @safetestset "Crank-Nicolson" include("integrators/crank_nicolson.jl")
+    @safetestset "Splitting and composition" include("integrators/splitting.jl")
     @safetestset "Conformance" include("conformance.jl")
 end
 if "slow" in GROUPS

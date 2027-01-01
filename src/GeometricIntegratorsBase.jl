@@ -13,6 +13,7 @@ import GeometricSolvers
 import CommonSolve: init, step!, solve!
 
 import GeometricBase: equations, nconstraints, parameters, tableau
+import GeometricBase: coefficients, order
 import GeometricBase: initialguess, initialstate
 import GeometricBase: timestep
 import GeometricBase: reset!, solutionstep!, update!
@@ -42,6 +43,11 @@ import GeometricEquations: problem
 # `initsolver`. An integrator type whose member view of an ensemble differs from that of a
 # `GeometricIntegrator` adds a method to `memberintegrator`.
 public withoutsolver, solve_step!, step_parameters, initsolver, memberintegrator
+
+# The helpers of the splitting and composition integrators are public and not exported: a method
+# that solves the stages of a splitting exactly merges them with `compress_stages`, and an
+# integrator that solves more than once per step folds the statuses with `merge_status`.
+public compress_stages, merge_status
 
 # The conformance test of a method, for its author, is public and not exported.
 public Conformance
@@ -142,6 +148,16 @@ include("integrators/implicit_euler.jl")
 include("integrators/symplectic_euler.jl")
 include("integrators/implicit_midpoint.jl")
 include("integrators/crank_nicolson.jl")
+
+export AbstractSplittingMethod, LieA, LieB, Strang, Marchuk
+export Splitting, SplittingCache, ExactSolution
+export AbstractCompositionMethod, Composition, CompositionIntegrator
+
+include("integrators/merge_status.jl")
+include("integrators/splitting/splitting_protocol.jl")
+include("integrators/splitting/splitting_integrator.jl")
+include("integrators/splitting/exact_solution.jl")
+include("integrators/splitting/composition_integrator.jl")
 
 include("conformance.jl")
 
