@@ -377,6 +377,32 @@ end
     end
 end
 
+# the integrators of `int` that are no composition, over all levels of nesting
+leaves(int) = [int]
+leaves(int::CompositionIntegrator) = reduce(vcat, map(leaves, subints(int)))
+
+@testset "Keywords of a nested composition" begin
+    prob = odeproblem()
+    solver, guess = GS.Newton(reuse = 2), MidpointExtrapolation(3)
+    two = Composition(Composition(ImplicitMidpoint(), Triple()), HALVES)
+    three = Composition(two, HALVES)
+    for (comp, n) in ((two, 6), (three, 12)), s in (solver, missing), g in (guess, missing)
+        ints = leaves(GeometricIntegrator(prob, comp; solvers = (s,), initialguesses = (g,)))
+        @test length(ints) == n
+        @test all(int -> GIB.method(int) === ImplicitMidpoint(), ints)
+        @test all(int -> GIB.solver(int).method.reuse == coalesce(s, GS.Newton()).reuse, ints)
+        @test all(int -> GIB.initialguess(int) == coalesce(g, HermiteExtrapolation()), ints)
+    end
+    @test solver.reuse != GS.Newton().reuse
+    @test guess != HermiteExtrapolation()
+
+    # the method that is no composition refuses an entry that it does not take
+    for comp in (two, three)
+        @test_throws r"^ArgumentError: ImplicitMidpoint solves a nonlinear system" GeometricIntegrator(
+            prob, comp; solvers = (nothing,))
+    end
+end
+
 @testset "Allocations of a step on one vector field in $(T)" for T in (Float32, Float64)
     ode = odeproblem(T[0.5, 0]; timespan = (zero(T), one(T)), timestep = T(0.1),
         parameters = (k = T(0.5),))

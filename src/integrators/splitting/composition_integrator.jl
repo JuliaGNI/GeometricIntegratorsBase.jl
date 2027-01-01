@@ -38,6 +38,9 @@ On these problems the integrator refuses, with an `ArgumentError` at its constru
 
 A problem that the method does not integrate is refused by the method itself.
 
+A composition does not cover stochastic problems, such as an `SDEProblem`, and does not refuse them
+by name: a prescribed noise process belongs to the steps of the problem and not to its substeps.
+
 # Split problems
 
 An `SODEProblem` is an initial value problem
@@ -74,7 +77,9 @@ splitting method.
 
 The integrator takes the keywords `solvers` and `initialguesses`, each a tuple with one entry per
 vector field, so with one entry for a problem that is no `SODEProblem`. An entry `missing` stands for
-the default of the method, and so does a keyword that is not given.
+the default of the method, and so does a keyword that is not given. On a problem that is no
+`SODEProblem`, the method can itself be a composition. It then takes the entry as its own one entry,
+so `solvers = (solver,)` gives `solver` to the method that is no composition, at any depth.
 
 Stages `(f, c)` of the splitting method with different numbers of indices and weights, with an index
 of no vector field or with a weight that is not finite raise an `ArgumentError`.
@@ -185,8 +190,8 @@ function CompositionIntegrator(
                             "one solver and one initial guess, got $(length(solvers)) and " *
                             "$(length(initialguesses))"))
 
-    subints = Tuple(GeometricIntegrator(substep, method;
-                        given(solver = only(solvers), initialguess = only(initialguesses))...)
+    options = subint_options(method, only(solvers), only(initialguesses))
+    subints = Tuple(GeometricIntegrator(substep, method; options...)
     for substep in substep_problems(problem, splitting))
 
     CompositionIntegrator(problem, Composition(method, splitting), subints)
@@ -231,6 +236,16 @@ end
 # The keywords that are not `missing`. A sub-integrator takes the default of any other from the
 # method that `initmethod` returns, which can be another one than the method of the composition.
 given(; kwargs...) = [k => v for (k, v) in pairs(kwargs) if !ismissing(v)]
+
+# The keywords that pass `solver` and `initialguess` to the integrator of `method` on a problem with
+# one vector field. A composition takes each as its one entry, also where it is `missing`.
+function subint_options(::GeometricMethod, solver, initialguess)
+    given(; solver, initialguess)
+end
+
+function subint_options(::Composition, solver, initialguess)
+    (solvers = (solver,), initialguesses = (initialguess,))
+end
 
 function GeometricIntegrator(problem::EquationProblem, comp::Composition; kwargs...)
     CompositionIntegrator(problem, splitting(comp), comp.methods; kwargs...)
