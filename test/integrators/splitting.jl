@@ -3,9 +3,11 @@ using GeometricEquations
 using GeometricSolutions
 using Test
 
+import ForwardDiff
 import GeometricBase
 
-using GeometricIntegratorsBase: compress_stages, merge_status, memberintegrator, subints
+using GeometricIntegratorsBase: compress_stages, merge_status, memberintegrator, subints,
+                                weighttype
 
 include("../helpers/harmonic_oscillator.jl")
 using .HarmonicOscillator
@@ -47,7 +49,7 @@ end
         @test Base.isexported(GIB, name)
         @test parentmodule(getglobal(GIB, name)) === GIB
     end
-    for name in (:compress_stages, :merge_status)
+    for name in (:compress_stages, :merge_status, :weighttype)
         @test Base.ispublic(GIB, name)
         @test !Base.isexported(GIB, name)
         @test Docs.hasdoc(GIB, name)
@@ -123,6 +125,66 @@ end
         @test f == [1, 2, 2, 1]
         @test c isa Vector{T}
     end
+end
+
+# a dual number with the value type `V` and `N` partial derivatives
+const Dual{V, N} = ForwardDiff.Dual{:tag, V, N}
+
+@testset "Type of the weights" begin
+    for (T, W) in (
+        (Float32, Float32), (Float64, Float64), (BigFloat, BigFloat), (Int, Float64),
+        (Rational{Int}, Float64), (Dual{Float32, 2}, Float32), (Dual{Float64, 1}, Float64),
+        (Dual{Dual{BigFloat, 1}, 3}, BigFloat), (ComplexF64, ComplexF64))
+        @test weighttype(T) === W
+    end
+
+    # the weights for data of dual numbers, with times in `Float64`
+    data(x) = sodeproblem([x, zero(x)])
+    for T in TYPES, x in (Dual{T, 2}(one(T)), Dual{Dual{T, 1}, 3}(one(T)))
+
+        @test GeometricBase.coefficients(data(x), Strang()) isa
+              Tuple{Vector{Int}, Vector{T}}
+        @test initmethod(Strang(), data(x)) isa Splitting{T}
+    end
+
+    # no weight is a dual or a complex number
+    for m in ELEMENTARY
+        for T in (Dual{Float64, 1}, weighttype(ComplexF64))
+            @test_throws r"^ArgumentError: the type of the weights" GeometricBase.coefficients(
+                m, 2, T)
+        end
+    end
+end
+
+# a splitting of two pieces with three weights, one of them negative and none a binary fraction
+# but 1
+struct Backward <: AbstractSplittingMethod end
+function GeometricBase.coefficients(::Backward, ::Int, ::Type{T} = Float64) where {T}
+    ([1, 2, 1], [T(4) / 3, one(T), -one(T) / 3])
+end
+
+# the final state of the oscillator from `(x, 0)`, with times and parameters in `T`
+function final_state(x, m, ::Type{T}) where {T}
+    prob = sodeproblem([x, zero(x)]; timespan = (zero(T), one(T)), timestep = T(1) / 10,
+        parameters = (m = one(T), k = one(T) / 2, ω = sqrt(one(T) / 2)))
+    return collect(integrate(prob, m).q[end])
+end
+
+@testset "Derivatives by the initial state in $(T)" for T in (Float32, Float64)
+    # the flow is linear, so its derivative is the run from the unit vector
+    for m in (LieA(), LieB(), Strang(), Backward(), Composition(Strang()),
+        Composition(ExplicitEuler(), Strang()))
+        derivative = ForwardDiff.derivative(x -> final_state(x, m, T), T(1) / 2)
+        @test eltype(derivative) === T
+        @test derivative ≈ final_state(one(T), m, T) rtol=0 atol=64*eps(T)
+    end
+end
+
+@testset "Second derivative by the initial state" begin
+    square(x) = final_state(x, Strang(), Float64)[1]^2
+    second = ForwardDiff.derivative(y -> ForwardDiff.derivative(square, y), 0.5)
+    @test second isa Float64
+    @test second ≈ 2 * square(1.0) rtol=0 atol=256*eps(Float64)
 end
 
 @testset "Refused arguments of coefficients" begin

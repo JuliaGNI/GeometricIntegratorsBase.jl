@@ -54,13 +54,24 @@ function coefficients(
 end
 
 """
+    weighttype(::Type{T})
+
+The type of the weights of a splitting for data of the element type `T`. For a real `T` it is the
+type of `eps(float(T))`: `T` itself for a floating-point type of Base, `Float64` for `Int`, and the
+value type for a dual number of ForwardDiff, also where dual numbers are nested. The weights do not
+depend on the data, so they need no partial derivatives. For any other `T` it is `float(T)`.
+"""
+weighttype(::Type{T}) where {T} = float(T)
+weighttype(::Type{T}) where {T <: Real} = typeof(eps(float(T)))
+
+"""
     coefficients(problem::SODEProblem, splitting::AbstractSplittingMethod)
 
-The stages of `splitting` for the pieces of `problem`, with weights in the floating-point type of
-its data.
+The stages of `splitting` for the pieces of `problem`, with weights in the type that
+[`weighttype`](@ref) gives for its data.
 """
 function coefficients(problem::SODEProblem, splitting::AbstractSplittingMethod)
-    coefficients(splitting, nsteps(problem), float(datatype(problem)))
+    coefficients(splitting, nsteps(problem), weighttype(datatype(problem)))
 end
 
 # Refuses stages whose indices and weights do not pair up, or whose indices are not positive.
