@@ -7,6 +7,69 @@ This package is pre-1.0, so *every* minor release is potentially breaking in the
 so that a compat-only bump can be told apart from an interface change.
 
 
+## 0.9.0
+
+### Breaking Changes
+
+* **The new exports conflict with a package that defines the same names and re-exports this
+  package.** The names are `AbstractSplittingMethod`, `AbstractCompositionMethod`, `Splitting`,
+  `SplittingCache`, `Composition`, `CompositionIntegrator`, `ExactSolution`, `LieA`, `LieB`,
+  `Strang` and `Marchuk`. Such a package must import them from here instead: otherwise the two
+  exports conflict, and the name is undefined for its users. GeometricIntegrators 0.22.1 is such a
+  package. No public name of 0.8.7 is removed.
+
+### New Features
+
+* **Splittings and compositions of explicit methods integrate data of dual numbers.** So
+  `ForwardDiff.derivative` and its nested calls differentiate a solution by the initial state. The
+  weights take the value type of the dual numbers, because they do not depend on the data.
+* **Add the public function `weighttype(T)`.** It returns the floating-point type of the weights of a
+  splitting for data of the real element type `T`. An integrator that calls
+  `coefficients(splitting, r, T)` itself passes `weighttype(datatype(problem))`, because
+  `coefficients` refuses a dual type. The function is not exported.
+* **`Composition(method, splitting)` integrates problems with one vector field.** On an `ODEProblem`,
+  a `PODEProblem`, a `HODEProblem` and every other deterministic `EquationProblem` that `method`
+  integrates, except a `DELEProblem`, a step takes one step of `method` per weight of `splitting`,
+  each from the end of the one before. A symmetric method of order 2 with the weights
+  `a, 1 - 2a, a`, `a = 1 / (2 - 2^(1/3))`, has order 4, also where the equation depends on time. On
+  these problems, `solvers` and `initialguesses` are tuples with one entry, which reaches the
+  innermost method of nested compositions. A `DELEProblem`, a tuple of methods, `ExactSolution` and
+  times of a type that is no `AbstractFloat` raise an `ArgumentError` at construction. On any other
+  problem, a composition does not cover a method that computes its step from the states of the
+  history, and does not refuse it.
+* **Splittings evaluate no vector field at the states of the solution.** `needs_vectorfields` is
+  `false` for every `AbstractSplittingMethod`, for `Splitting` and for `ExactSolution`, and for a
+  `Composition` whose methods all have it. Their solutions do not change, and variables such as `q̇`
+  of the solution step are zero.
+* **Add the splitting and composition infrastructure of GeometricIntegrators.** The package now
+  defines and exports `AbstractSplittingMethod`, `AbstractCompositionMethod`, `Splitting`,
+  `SplittingCache`, `Composition`, `CompositionIntegrator`, `ExactSolution` and the elementary
+  splittings `LieA`, `LieB`, `Strang` and `Marchuk`, with no added dependency, so that a package can
+  build a splitting integrator without GeometricIntegrators.
+* **Splitting methods extend `GeometricBase.coefficients`.** `coefficients(splitting, r, T)` returns
+  the piece indices and the weights of the stages for `r` pieces, in the floating-point type `T` and
+  without stages of zero weight. An invalid `r` or `T` raises an `ArgumentError`.
+* **Add the public functions `compress_stages` and `merge_status`.** `compress_stages` merges
+  adjacent stages of one piece, for integrators that solve each piece exactly, and `Splitting`
+  applies it, so `Strang` on two pieces takes 3 stages and not 4. `merge_status` folds the solver
+  statuses of an integrator that solves more than once per step.
+* **`CompositionIntegrator` runs ensembles, resets its sub-integrators and takes a `record`.** It
+  has methods of `memberintegrator` and `reset!`, and it accepts a `record` where a sub-integrator
+  has a solver.
+* **Add the public function `needs_vectorfields(method)`, `true` by default.** A method that needs no
+  vector field at the states of the solution step returns `false`. `solutionstep` and `integrate!`
+  then evaluate none there, and set variables such as `q̇` of the solution to zero. The function is
+  not exported. `GeometricBase.interface_violations(::GeometricMethod)` checks it for throwing and
+  for a `Bool` return value.
+
+### Changed
+
+* **`ExplicitEuler`, `SymplecticEulerA` and `SymplecticEulerB` start without a backward
+  extrapolation.** `default_extrapolation` returns `NoExtrapolation()` for them, which saves the
+  vector-field evaluations of the extrapolation before the first step. These methods read no
+  history, so their solutions do not change.
+
+
 ## 0.8.7
 
 ### New Features
