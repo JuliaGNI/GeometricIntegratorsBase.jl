@@ -233,7 +233,7 @@ end
 # The problems of the substeps of `problem`, which has one vector field: `problem` with the time
 # step of each stage of nonzero weight, in the time type of `problem`, so that all have its type.
 function substep_problems(problem::EquationProblem, splitting::AbstractSplittingMethod)
-    f, c = coefficients(splitting, 1, float(datatype(problem)))
+    f, c = coefficients(splitting, 1, weighttype(datatype(problem)))
     check_stages(f, c)
     weights = collect(timetype(problem), c)
     nonzero = findall(!iszero, weights)

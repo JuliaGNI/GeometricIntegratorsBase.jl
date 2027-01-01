@@ -7,6 +7,7 @@ using GeometricEquations
 using GeometricSolutions
 using Test
 
+import ForwardDiff
 import GeometricBase
 
 using GeometricIntegratorsBase: memberintegrator, subints
@@ -154,6 +155,18 @@ end
     exact = (1 + a * λ * h) * (1 + (1 - 2a) * λ * h) * (1 + a * λ * h)
     @test eltype(sol.q[end]) === BigFloat
     @test sol.q[end][1] ≈ exact rtol=1e-70
+end
+
+@testset "Derivatives by the initial state in $(T)" for T in (Float32, Float64)
+    function final_state(x)
+        prob = odeproblem([x, zero(x)]; timespan = (zero(T), one(T)), timestep = T(1) / 10,
+            parameters = (k = one(T) / 2,))
+        final(integrate(prob, Composition(ExplicitEuler(), Strang())))
+    end
+    # the flow is linear, so its derivative is the run from the unit vector
+    derivative = ForwardDiff.derivative(final_state, T(1) / 2)
+    @test eltype(derivative) === T
+    @test derivative ≈ final_state(one(T)) rtol=0 atol=64*eps(T)
 end
 
 @testset "Problems that a composition of one method takes" begin

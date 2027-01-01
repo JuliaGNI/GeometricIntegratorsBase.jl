@@ -49,6 +49,10 @@ public withoutsolver, solve_step!, step_parameters, initsolver, memberintegrator
 # integrator that solves more than once per step folds the statuses with `merge_status`.
 public compress_stages, merge_status
 
+# The type of the weights for the data of a problem is public and not exported: an integrator that
+# asks a splitting for its weights passes `weighttype(datatype(problem))` to `coefficients`.
+public weighttype
+
 # The conformance test of a method, for its author, is public and not exported.
 public Conformance
 
