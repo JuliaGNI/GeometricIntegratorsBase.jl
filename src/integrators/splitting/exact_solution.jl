@@ -11,6 +11,7 @@ isexplicit(::ExactSolution) = true
 isimplicit(::ExactSolution) = false
 
 default_extrapolation(::ExactSolution) = NoExtrapolation()
+needs_vectorfields(::ExactSolution) = false
 
 # Refuses a problem without the exact solutions that `method` evaluates.
 function check_solution(method::GeometricMethod, problem::Union{

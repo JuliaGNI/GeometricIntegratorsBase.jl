@@ -14,8 +14,10 @@ stages are applied. No weight is zero. Adjacent stages of one piece stay apart, 
 caller that solves each piece exactly may merge them, with [`compress_stages`](@ref).
 
 A subtype sets `GeometricBase.order` and `issymmetric` where they are known. Every splitting
-method is explicit. [`Splitting`](@ref) applies a splitting method to the exact solutions of the
-pieces, [`Composition`](@ref) to any integrators of them.
+method is explicit, and its [`needs_vectorfields`](@ref) is `false`. [`Splitting`](@ref) applies a
+splitting method to the exact solutions of the pieces, [`Composition`](@ref) to any integrators of
+them. `Composition` also takes the weights of a splitting method for one piece, to compose the steps
+of one method on a problem that is not split.
 """
 abstract type AbstractSplittingMethod <: SODEMethod end
 
@@ -23,6 +25,7 @@ isexplicit(::AbstractSplittingMethod) = true
 isimplicit(::AbstractSplittingMethod) = false
 
 default_extrapolation(::AbstractSplittingMethod) = NoExtrapolation()
+needs_vectorfields(::AbstractSplittingMethod) = false
 
 # Refuses a number of pieces and a type of the weights for which no splitting has coefficients.
 function check_coefficient_arguments(r, ::Type{T}) where {T}

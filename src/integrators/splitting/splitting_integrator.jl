@@ -65,12 +65,16 @@ function Splitting(problem::SODEProblem, method::AbstractSplittingMethod)
     Splitting(method, problem)
 end
 
+# The number of pieces of the vector field of a problem, which is one where the problem is not split.
+npieces(problem::SODEProblem) = nsteps(problem)
+npieces(::EquationProblem) = 1
+
 # Refuses an integrator with no stage, or with a stage of a piece that the problem does not have.
-function check_pieces(f, problem::SODEProblem)
+function check_pieces(f, problem::EquationProblem)
     isempty(f) && throw(ArgumentError("a splitting needs at least one stage"))
-    maximum(f) ≤ nsteps(problem) || throw(ArgumentError(
+    maximum(f) ≤ npieces(problem) || throw(ArgumentError(
         "the stages of the splitting use piece $(maximum(f)) of a problem with " *
-        "$(nsteps(problem)) pieces"))
+        "$(npieces(problem)) pieces"))
     return nothing
 end
 
@@ -85,6 +89,7 @@ isexplicit(::Splitting) = true
 isimplicit(::Splitting) = false
 
 default_extrapolation(::Splitting) = NoExtrapolation()
+needs_vectorfields(::Splitting) = false
 
 function initmethod(method::AbstractSplittingMethod, problem::SODEProblem)
     check_solution(method, problem)
