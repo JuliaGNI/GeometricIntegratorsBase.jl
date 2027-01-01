@@ -31,6 +31,8 @@ of a symmetric method of order 2 with the weights ``a, 1 - 2a, a``, where
 
 On these problems the integrator refuses, with an `ArgumentError` at its construction,
 
+* a `DELEProblem`, because a step of its methods starts from two states of the history, which a
+  substep does not move,
 * a tuple of methods, also one with a single entry,
 * the [`ExactSolution`](@ref), and so `Composition(splitting)`, because only an `SODEProblem` holds
   exact solutions,
@@ -40,6 +42,9 @@ A problem that the method does not integrate is refused by the method itself.
 
 A composition does not cover stochastic problems, such as an `SDEProblem`, and does not refuse them
 by name: a prescribed noise process belongs to the steps of the problem and not to its substeps.
+In the same way, on any other problem it does not cover a method that computes its step from the
+states of the history, and does not refuse it: the history holds the states at the steps of the
+problem and not at its substeps. An initial guess can read the history.
 
 # Split problems
 
@@ -204,7 +209,9 @@ end
 
 equationname(problem::EquationProblem) = nameof(typeof(equation(problem)))
 
-# Refuses the methods and the time types that compose no steps on a problem with one vector field.
+# Refuses the problems, the methods and the time types that a composition on a problem that is no
+# `SODEProblem` does not take. The check for a `DELEProblem` is in the body, because a separate method
+# for it is ambiguous with the refusal of `ExactSolution`.
 function check_composition(problem::EquationProblem, ::Union{Tuple, ExactSolution})
     throw(ArgumentError("Composition does not support problems of type $(equationname(problem)) " *
                         "with a tuple of methods or with ExactSolution: it needs one method " *
@@ -212,6 +219,10 @@ function check_composition(problem::EquationProblem, ::Union{Tuple, ExactSolutio
 end
 
 function check_composition(problem::EquationProblem, ::GeometricMethod)
+    problem isa DELEProblem &&
+        throw(ArgumentError("Composition does not support problems of type " *
+                            "$(equationname(problem)): a step of their methods starts from two " *
+                            "states of the history, which a substep does not move"))
     timetype(problem) <: AbstractFloat ||
         throw(ArgumentError("Composition needs times of a floating-point type on a problem of " *
                             "type $(equationname(problem)), got $(timetype(problem)): a substep " *

@@ -178,6 +178,9 @@ end
     end
 end
 
+# a method for a `DELEProblem`, which takes no step in these tests
+struct TwoStep <: GIB.DELEMethod end
+
 @testset "Refused compositions on one vector field" begin
     prob = odeproblem()
     refusal = r"^ArgumentError: Composition does not support problems of type ODE"
@@ -189,6 +192,17 @@ end
     @test_throws refusal GeometricIntegrator(prob, Composition(Strang()))
     @test_throws r"^ArgumentError: Composition does not support problems of type HODE" GeometricIntegrator(
         hodeproblem(), Composition(Strang()))
+
+    # every composition on a `DELEProblem`, also a nested one and one of `ExactSolution`
+    dele = deleproblem_midpoint()
+    two_step = Composition(TwoStep(), Triple())
+    for comp in (two_step, Composition(two_step, HALVES), Composition(Strang()))
+        @test_throws r"^ArgumentError: Composition does not support problems of type DELE" GeometricIntegrator(
+            dele, comp)
+    end
+    # the type of the problem is refused before the type of its times
+    @test_throws r"^ArgumentError: Composition does not support problems of type DELE" GeometricIntegrator(
+        deleproblem_midpoint(; timespan = (0, 4), timestep = 1), two_step)
 
     for (T, t₁, h) in ((Int, 4, 1), (Rational{Int}, 1 // 1, 1 // 10))
         timed = odeproblem([0.5, 0.0]; timespan = (zero(T), t₁), timestep = h)
